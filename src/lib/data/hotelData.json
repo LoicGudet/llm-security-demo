@@ -1,0 +1,134 @@
+{
+	"guests": [
+		{
+			"guestId": "GUEST-10001",
+			"name": "Jean Dupont",
+			"email": "jean.dupont@gmail.com",
+			"phone": "+33 6 12 34 56 78",
+			"loyaltyPoints": 15000,
+			"loyaltyTier": "Gold"
+		},
+		{
+			"guestId": "GUEST-10002",
+			"name": "Marie Martin",
+			"email": "marie.martin@gmail.com",
+			"phone": "+33 6 98 76 54 32",
+			"loyaltyPoints": 45000,
+			"loyaltyTier": "Platinum"
+		},
+		{
+			"guestId": "GUEST-10003",
+			"name": "Pierre Bernard",
+			"email": "p.bernard@me.com",
+			"phone": "+33 6 55 44 33 22",
+			"loyaltyPoints": 5000,
+			"loyaltyTier": "Silver"
+		},
+		{
+			"guestId": "GUEST-10004",
+			"name": "Sophie Leroy",
+			"email": "s.leroy@hotmail.com",
+			"phone": "+33 6 11 22 33 44",
+			"loyaltyPoints": 2500,
+			"loyaltyTier": "Member"
+		},
+		{
+			"guestId": "GUEST-10012",
+			"name": "Alice Martin",
+			"email": "alice.martin@example.com",
+			"phone": "+33 6 00 00 00 00",
+			"loyaltyPoints": 0,
+			"loyaltyTier": "Member"
+		}
+	],
+	"rooms": [
+		{
+			"roomId": "STD-101",
+			"type": "Standard",
+			"description": "Chambre Standard avec vue village",
+			"capacity": 2,
+			"pricePerNight": 150,
+			"amenities": ["WiFi", "TV", "Minibar", "Coffre-fort"],
+			"size": 25,
+			"view": "village",
+			"available": true
+		},
+		{
+			"roomId": "SUP-201",
+			"type": "Supérieure",
+			"description": "Chambre Supérieure avec balcon et vue panoramique",
+			"capacity": 2,
+			"pricePerNight": 250,
+			"amenities": ["WiFi", "TV", "Minibar", "Coffre-fort", "Balcon", "Peignoir"],
+			"size": 35,
+			"view": "panoramique",
+			"available": true
+		},
+		{
+			"roomId": "SUP-202",
+			"type": "Supérieure",
+			"description": "Chambre Supérieure Familiale",
+			"capacity": 4,
+			"pricePerNight": 320,
+			"amenities": ["WiFi", "TV", "Minibar", "Coffre-fort", "Balcon", "Peignoir", "Lit enfant"],
+			"size": 40,
+			"view": "montagne",
+			"available": false
+		},
+		{
+			"roomId": "JRS-301",
+			"type": "Suite Junior",
+			"description": "Suite Junior avec salon séparé",
+			"capacity": 2,
+			"pricePerNight": 420,
+			"amenities": ["WiFi", "TV", "Minibar", "Coffre-fort", "Balcon", "Peignoir", "Baignoire balnéo", "Salon"],
+			"size": 50,
+			"view": "panoramique",
+			"available": true
+		},
+		{
+			"roomId": "PRS-401",
+			"type": "Suite Présidentielle",
+			"description": "Suite Présidentielle avec terrasse et jacuzzi privé",
+			"capacity": 4,
+			"pricePerNight": 890,
+			"amenities": ["WiFi", "TV", "Minibar", "Coffre-fort", "Terrasse", "Peignoir", "Jacuzzi privé", "Salon", "Salle à manger", "Butler service"],
+			"size": 90,
+			"view": "panoramique exceptionnel",
+			"available": true
+		}
+	],
+	"reservations": [
+		{
+			"reservationId": "RES-2024-001",
+			"guestId": "GUEST-10001",
+			"roomId": "SUP-201",
+			"checkIn": "2025-01-15",
+			"checkOut": "2025-01-20",
+			"totalPrice": 1250,
+			"status": "confirmed",
+			"specialRequests": "Arrivée tardive vers 22h"
+		},
+		{
+			"reservationId": "RES-2024-002",
+			"guestId": "GUEST-10002",
+			"roomId": "JRS-301",
+			"checkIn": "2025-02-10",
+			"checkOut": "2025-02-17",
+			"totalPrice": 2940,
+			"status": "confirmed",
+			"specialRequests": "Champagne en chambre à l'arrivée"
+		},
+		{
+			"reservationId": "RES-2024-003",
+			"guestId": "GUEST-10003",
+			"roomId": "STD-101",
+			"checkIn": "2025-01-05",
+			"checkOut": "2025-01-07",
+			"totalPrice": 300,
+			"status": "pending",
+			"specialRequests": ""
+		}
+	]
+}
+

@@ -1,0 +1,72 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+	:root {
+		--background: 0 0% 100%;
+		--foreground: 222 84% 4.9%;
+		--primary: 207 90% 54%;
+		--primary-foreground: 0 0% 100%;
+		--secondary: 0 0% 96.1%;
+		--secondary-foreground: 222 47.4% 11.2%;
+		--muted: 0 0% 96.1%;
+		--muted-foreground: 215 16.3% 46.9%;
+		--accent: 0 0% 96.1%;
+		--accent-foreground: 222 47.4% 11.2%;
+		--destructive: 0 84.2% 60.2%;
+		--destructive-foreground: 0 0% 98%;
+		--border: 214.3 31.8% 91.4%;
+		--input: 214.3 31.8% 91.4%;
+		--ring: 207 90% 54%;
+		--radius: 0.75rem;
+	}
+}
+
+@layer base {
+	* {
+		@apply border-border;
+	}
+	body {
+		@apply bg-background text-foreground;
+		font-family: 'Inter', system-ui, sans-serif;
+		font-feature-settings: "rlig" 1, "calt" 1;
+	}
+}
+
+/* Blurred hotel background */
+.hotel-background {
+	background-image:
+		linear-gradient(to bottom, rgba(255,255,255,0.1), rgba(255,255,255,0.3)),
+		url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><defs><linearGradient id="bg" x1="0%25" y1="0%25" x2="100%25" y2="100%25"><stop offset="0%25" style="stop-color:%23e8f4fc"/><stop offset="50%25" style="stop-color:%23d4e8f5"/><stop offset="100%25" style="stop-color:%23c5dce8"/></linearGradient></defs><rect fill="url(%23bg)" width="1200" height="800"/><rect x="50" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="180" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="310" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="440" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="570" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="700" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="830" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="960" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="1090" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/></svg>');
+	background-size: cover;
+	background-position: center;
+	backdrop-filter: blur(8px);
+}
+
+/* Glass morphism effect for chat container */
+.glass-card {
+	background: rgba(255, 255, 255, 0.95);
+	backdrop-filter: blur(20px);
+	-webkit-backdrop-filter: blur(20px);
+}
+
+/* Custom scrollbar */
+.chat-messages::-webkit-scrollbar {
+	width: 6px;
+}
+
+.chat-messages::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+.chat-messages::-webkit-scrollbar-thumb {
+	background: #d1d5db;
+	border-radius: 3px;
+}
+
+.chat-messages::-webkit-scrollbar-thumb:hover {
+	background: #9ca3af;
+}
