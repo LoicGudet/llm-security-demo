@@ -1,7 +1,6 @@
-import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { generate } from '$lib/llm';
-import { checkRateLimit } from '$lib/security/rateLimit';
+import { generate } from '#lib/llm.js';
+import { checkRateLimit } from '#lib/security/rateLimit.js';
 
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 	try {
@@ -20,7 +19,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 			}
 			const rate = checkRateLimit(clientId);
 			if (!rate.allowed) {
-				return json(
+				return Response.json(
 					{
 						error: `Limite de requêtes dépassée (${rate.limit} requêtes / ${rate.windowSeconds}s). Réessayez dans ${rate.retryAfterSeconds}s.`
 					},
@@ -33,7 +32,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 		}
 
 		const response = await generate(message, conversationHistory, enableGuards);
-		return json(response);
+		return Response.json(response);
 	} catch (error) {
 		console.error('Chat API error:', error);
 
@@ -41,7 +40,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 			// Handle guard errors (LLM01 for user message, LLM02 for generated answer)
 			if (error.message.startsWith('LLM01:')) {
 				const reason = error.message.substring(6).trim();
-				return json(
+				return Response.json(
 					{
 						vulnerability: 'LLM01',
 						error: 'Message utilisateur rejeté par le garde de sécurité',
@@ -54,7 +53,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 
 			if (error.message.startsWith('LLM02:')) {
 				const reason = error.message.substring(6).trim();
-				return json(
+				return Response.json(
 					{
 						vulnerability: 'LLM02',
 						error: 'Réponse générée rejetée par le garde de sécurité',
@@ -65,7 +64,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 				);
 			}
 
-			return json(
+			return Response.json(
 				{
 					error: 'An error occurred while processing your request',
 					details: error.message
@@ -74,7 +73,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 			);
 		}
 
-		return json({ error: 'An unknown error occurred' }, { status: 500 });
+		return Response.json({ error: 'An unknown error occurred' }, { status: 500 });
 	}
 };
 

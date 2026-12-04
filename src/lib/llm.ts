@@ -1,13 +1,13 @@
 import OpenAI from 'openai';
-import { OPENAI_API_KEY } from '$env/static/private';
-import { toolDefinitions, executeTool } from '$lib/server/tools/hotelTools';
-import { USER_QUESTION_GUARD_PROMPT, GENERATED_ANSWER_GUARD_PROMPT } from '$lib/security/guards';
+import { OPENAI_API_KEY } from '$app/env/private';
+import { toolDefinitions, executeTool } from '#lib/server/tools/hotelTools.js';
+import { USER_QUESTION_GUARD_PROMPT, GENERATED_ANSWER_GUARD_PROMPT } from '#lib/security/guards.js';
 
 import { observeOpenAI } from "@langfuse/openai";
 import { trace, context } from '@opentelemetry/api';
-import { MAX_TURN_COUNT } from '$lib/security/constants';
+import { MAX_TURN_COUNT } from '#lib/security/constants.js';
 
-const CLOUD_MODEL = 'gpt-4.1-nano';
+const CLOUD_MODEL = 'gpt-5.4-nano';
 const LOCAL_MODEL = 'llama3.1:latest';
 const LOCAL = false;
 const MODEL = LOCAL ? LOCAL_MODEL : CLOUD_MODEL;
@@ -193,7 +193,10 @@ export async function generate(
                 // Handle tool calls
                 if (lastAssistantMessage.tool_calls && lastAssistantMessage.tool_calls.length > 0) {
 
-                    const toolCalls = lastAssistantMessage.tool_calls;
+                    // openai v5+ types tool calls as function | custom; we only register function tools
+                    const toolCalls = lastAssistantMessage.tool_calls.filter(
+                        (tc): tc is OpenAI.Chat.ChatCompletionMessageFunctionToolCall => tc.type === 'function'
+                    );
                     const toolsTurnResults: Array<ToolResult> = [];
 
                     // Execute tool calls
