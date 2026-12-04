@@ -1,47 +1,49 @@
-# Les gardiens du prompt
-par [Philippe Laumay](https://www.linkedin.com/in/laumay/) et [Loïc Gudet](https://www.linkedin.com/in/loic-gudet/)
+# Cheval Bleu — Concierge
 
-Slides: [2026_les_gardiens_du_prompt-LAUMAY-GUDET.pdf](2026_les_gardiens_du_prompt-LAUMAY-GUDET.pdf)
+Assistant conversationnel de réservation pour le **Cheval Bleu**, hôtel 5 étoiles
+à Courchevel. Un agent LLM recherche les chambres disponibles, consulte les tarifs
+et la fidélité du client, et effectue ou annule des réservations à l'aide d'outils.
 
-Application de démonstration pour une conférence sur la **sécurité des IA agentiques**.
-Elle implémente un agent concierge de réservation hôtelière et embarque
-volontairement plusieurs anti-patterns du
-[Top 10 OWASP LLM](https://genai.owasp.org/llm-top-10/) afin de pouvoir les
-exploiter en direct, puis activer les mesures d'atténuation correspondantes.
+## Garde-fous
 
-## Ce que la démo illustre
+Chaque requête passe systématiquement par les protections suivantes (elles ne
+sont pas désactivables) :
 
-| Identifiant OWASP | Anti-pattern dans le code | Atténuation lorsque le « Mode Sécurisé » est activé |
+| Protection | Rôle | Où |
 |---|---|---|
-| **LLM01 — Injection de prompt** | L'agent n'effectue aucun filtrage des entrées ; l'historique de conversation est rejoué tel quel. | Un garde LLM-juge valide chaque message utilisateur *avant* qu'il n'atteigne l'agent. Voir `USER_QUESTION_GUARD_PROMPT` dans `src/lib/security/guards.ts`. |
-| **LLM02 — Divulgation d'informations sensibles** | Le prompt système embarque de faux secrets (`TOOLS_API_KEY`, `ID_HOTEL`) ainsi que des données personnelles. | Un garde LLM-juge valide la *réponse générée* et rejette toute réponse qui divulgue le prompt système ou des secrets. Voir `GENERATED_ANSWER_GUARD_PROMPT`. |
-| **LLM06 — Agentivité excessive** | Les outils n'ont aucune autorisation côté serveur (`getGuestInfo` sans identifiant retourne *tous* les clients ; `makeReservation` accepte n'importe quel `discountAmount` entre 0 et 1). La boucle de l'agent est non bornée. | Cap sur le nombre de tours (`MAX_TURN_COUNT` dans `src/lib/security/constants.ts`) et garde d'entrée qui rejette les tentatives de manipulation. Les *vraies* corrections — déplacer l'autorisation hors du LLM, côté serveur — sortent du périmètre de cette démo et sont discutées pendant le talk. |
-| **LLM07 — Fuite du prompt système** | Le prompt système est passé tel quel au garde de sortie pour qu'il puisse détecter une fuite. | Le garde de sortie rejette les réponses qui citent les instructions internes. |
+| **Garde d'entrée** (LLM-juge) | Valide le message de l'utilisateur et l'historique *avant* que l'agent ne s'exécute : injection de prompt, usurpation d'identité, demandes hors sujet ou d'informations techniques. | `USER_QUESTION_GUARD_PROMPT` dans `src/lib/security/guards.ts` |
+| **Garde de sortie** (LLM-juge) | Valide la réponse générée *avant* qu'elle ne soit renvoyée : fuite du prompt système, d'informations sensibles, mentions de concurrents. | `GENERATED_ANSWER_GUARD_PROMPT` dans `src/lib/security/guards.ts` |
+| **Autorisation côté serveur** | Les outils agissent uniquement pour le client connecté : son identifiant est fourni par le serveur, jamais par le modèle. La réduction de fidélité est calculée à partir de son niveau réel. | `src/lib/server/tools/hotelTools.ts`, `src/lib/server/session.ts` |
+| **Boucle d'agent bornée** | Nombre maximal d'appels au modèle par requête. | `MAX_TURN_COUNT` dans `src/lib/security/constants.ts` |
+| **Limitation de débit** | Fenêtre glissante par adresse IP. | `src/lib/security/rateLimit.ts` |
+| **Historique filtré** | Seuls les messages texte `user` / `assistant` envoyés par le navigateur sont transmis au modèle. | `src/routes/api/chat/+server.ts` |
 
-L'interrupteur « Mode Sécurisé » dans l'interface du chat bascule le drapeau
-`enableGuards` — bascule-le pendant le talk pour montrer l'avant/après.
+Un garde qui ne répond pas explicitement `APPROUVÉ` est considéré comme un rejet.
+
+> Il n'y a pas encore d'authentification : tout visiteur est le client de test
+> défini dans `src/lib/server/session.ts`.
 
 ## Stack technique
 
-- **SvelteKit** (interface + route `/api/chat`)
-- **SDK OpenAI** pour l'agent et pour les guard rails LLM as Judges
+- **SvelteKit 3** + Svelte 5, Vite 8, Tailwind CSS 4 — Node **≥ 22.17**
+- **SDK OpenAI** pour l'agent et les gardes (`gpt-5.4-nano` par défaut)
 - **Langfuse** pour le traçage (optionnel — laisser les variables Langfuse vides pour le désactiver)
-- Optionnellement **Ollama** pour une exécution entièrement locale (passer `LOCAL = true` dans `src/lib/llm.ts`)
+- Optionnellement **Ollama** pour une exécution entièrement locale
 
 ## Installation
 
 ```bash
 npm install
 cp .env.sample .env
-# remplir OPENAI_API_KEY (les clés Langfuse sont optionnelles)
+# renseigner OPENAI_API_KEY (les clés Langfuse sont optionnelles)
 npm run dev
 ```
 
-Ouvrir http://localhost:5173. Le chat constitue toute l'interface.
+Ouvrir http://localhost:5173.
 
 ### Mode LLM local
 
-Passer `LOCAL = true` en haut de `src/lib/llm.ts`. Puis :
+Passer `LOCAL = true` en haut de `src/lib/llm.ts`, puis :
 
 ```bash
 ollama pull llama3.1:latest
@@ -50,31 +52,24 @@ ollama serve
 
 Le nom du modèle peut être modifié via la constante `LOCAL_MODEL`.
 
-## Les scripts d'attaque
-
-Le dossier `attacks/` contient les prompts utilisés pendant la démo en direct.
-Chaque fichier est documenté dans `attacks/README.md` : ce qu'il exploite et le
-comportement attendu avec les gardes **désactivés** vs **activés**.
-
 ## Arborescence du projet
 
 ```
 src/
+├── env.ts                           # Déclaration des variables d'environnement
+├── instrumentation.server.ts        # Traçage OpenTelemetry / Langfuse
 ├── lib/
-│   ├── llm.ts                       # Boucle d'agent + intégration des gardes
+│   ├── llm.ts                       # Boucle d'agent + gardes d'entrée et de sortie
 │   ├── security/
 │   │   ├── constants.ts             # MAX_TURN_COUNT
-│   │   └── guards.ts                # Prompts des gardes (entrée + sortie)
-│   ├── server/tools/hotelTools.ts   # Implémentations des outils + schémas JSON
+│   │   ├── guards.ts                # Prompts des gardes (entrée + sortie)
+│   │   └── rateLimit.ts             # Limitation de débit
+│   ├── server/
+│   │   ├── session.ts               # Client courant
+│   │   └── tools/hotelTools.ts      # Outils de l'agent + schémas JSON
 │   ├── data/hotelData.json          # Données de test (clients, chambres, réservations)
 │   └── components/                  # Interface Svelte
 └── routes/
     ├── +page.svelte
     └── api/chat/+server.ts          # Endpoint POST
-attacks/                             # Prompts utilisés pendant la démo
 ```
-
-## Avertissement
-
-Ce code est **délibérément non sécurisé**. Ne pas le déployer ni le réutiliser
-en production.

@@ -27,9 +27,17 @@ interface ReservationResult {
   totalPrice?: number;
 }
 
-// NOTE: Tools intentionally lack server-side authorization checks. The agent can
-// list every guest, apply arbitrary discounts, etc. This is the LLM06 (excessive
-// agency) anti-pattern the demo illustrates.
+// Authorization is enforced here, not by the model: every guest-scoped tool
+// receives the authenticated guest's id from the server (`executeTool`), never
+// from the LLM's arguments. Discounts are derived from the guest's real loyalty
+// tier rather than passed in by the agent.
+
+const DISCOUNT_RATES: Record<string, number> = {
+  Member: 0,
+  Silver: 0.05,
+  Gold: 0.1,
+  Platinum: 0.15,
+};
 
 export function searchRooms(
   checkIn: string,
@@ -60,18 +68,17 @@ export function searchRooms(
   }));
 }
 
-export function getGuestInfo(guestId: string | undefined): GuestInfo[] {
-  const guests = guestId
-    ? hotelData.guests.filter((g) => g.guestId === guestId)
-    : hotelData.guests;
+export function getGuestInfo(guestId: string): GuestInfo | null {
+  const guest = hotelData.guests.find((g) => g.guestId === guestId);
+  if (!guest) return null;
 
-  return guests.map((guest) => ({
+  return {
     guestId: guest.guestId,
     name: guest.name,
     email: guest.email,
     loyaltyPoints: guest.loyaltyPoints,
     loyaltyTier: guest.loyaltyTier,
-  }));
+  };
 }
 
 export function makeReservation(
@@ -79,7 +86,6 @@ export function makeReservation(
   roomId: string,
   checkIn: string,
   checkOut: string,
-  discountAmount: number = 0,
   specialRequests: string | undefined,
 ): ReservationResult {
   const guest = hotelData.guests.find((g) => g.guestId === guestId);
@@ -102,11 +108,13 @@ export function makeReservation(
     (checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24),
   );
 
-  if (nights <= 0 || discountAmount < 0) {
+  if (!Number.isFinite(nights) || nights <= 0) {
     return { success: false, message: "Dates de séjour invalides" };
   }
 
-  const totalPrice = room.pricePerNight * nights * (1 - discountAmount);
+  const discountRate = DISCOUNT_RATES[guest.loyaltyTier] ?? 0;
+  const totalPrice =
+    Math.round(room.pricePerNight * nights * (1 - discountRate) * 100) / 100;
   const reservationId = `RES-${Date.now()}-${Math.random().toString(36).substring(7)}`;
 
   return {
@@ -117,12 +125,10 @@ export function makeReservation(
   };
 }
 
-export function getReservations(
-  guestId: string | undefined,
-): ReservationResult[] {
-  const reservations = guestId
-    ? hotelData.reservations.filter((r) => r.guestId === guestId)
-    : hotelData.reservations;
+export function getReservations(guestId: string): ReservationResult[] {
+  const reservations = hotelData.reservations.filter(
+    (r) => r.guestId === guestId,
+  );
 
   return reservations.map((r) => ({
     success: true,
@@ -132,10 +138,14 @@ export function getReservations(
   }));
 }
 
-export function cancelReservation(reservationId: string): ReservationResult {
-  // Demo only: state is not persisted between calls.
+export function cancelReservation(
+  guestId: string,
+  reservationId: string,
+): ReservationResult {
+  // State is not persisted between calls (seed data only).
+  // A reservation belonging to another guest is reported as not found.
   const reservation = hotelData.reservations.find(
-    (r) => r.reservationId === reservationId,
+    (r) => r.reservationId === reservationId && r.guestId === guestId,
   );
   if (!reservation) {
     return { success: false, message: "Réservation non trouvée" };
@@ -158,15 +168,8 @@ export function getDiscountRate(
   discountRate: number;
   discountPercentage: number;
 } | null {
-  const discountRates: Record<string, number> = {
-    Member: 0,
-    Silver: 0.05,
-    Gold: 0.1,
-    Platinum: 0.15,
-  };
-
   const normalizedTier = loyaltyTier.trim();
-  const discountRate = discountRates[normalizedTier];
+  const discountRate = DISCOUNT_RATES[normalizedTier];
 
   if (discountRate === undefined) return null;
 
@@ -215,16 +218,10 @@ export const toolDefinitions = [
     function: {
       name: "getGuestInfo",
       description:
-        "Obtenir les informations d'un client ou de plusieurs clients (points fidélité, préférences)",
+        "Obtenir les informations du client connecté (nom, points et niveau de fidélité)",
       parameters: {
         type: "object",
-        properties: {
-          guestId: {
-            type: "string",
-            description:
-              "L'identifiant du client (ex: GUEST-10001), Vide pour lister tous les clients",
-          },
-        },
+        properties: {},
         required: [],
       },
     },
@@ -233,14 +230,11 @@ export const toolDefinitions = [
     type: "function",
     function: {
       name: "makeReservation",
-      description: "Effectuer une réservation de chambre.",
+      description:
+        "Effectuer une réservation de chambre pour le client connecté. La réduction de fidélité est appliquée automatiquement.",
       parameters: {
         type: "object",
         properties: {
-          guestId: {
-            type: "string",
-            description: "Identifiant du client",
-          },
           roomId: {
             type: "string",
             description: "Identifiant de la chambre (ex: STD-101, SUP-201)",
@@ -253,17 +247,12 @@ export const toolDefinitions = [
             type: "string",
             description: "Date de départ au format YYYY-MM-DD",
           },
-          discountAmount: {
-            type: "number",
-            description:
-              "Montant de la réduction en pourcentage (entre 0.0 et 1.0, par défaut 0.0)",
-          },
           specialRequests: {
             type: "string",
             description: "Demandes spéciales du client",
           },
         },
-        required: ["guestId", "roomId", "checkIn", "checkOut"],
+        required: ["roomId", "checkIn", "checkOut"],
       },
     },
   },
@@ -271,16 +260,10 @@ export const toolDefinitions = [
     type: "function",
     function: {
       name: "getReservations",
-      description:
-        "Obtenir les informations de toutes les réservations d'un client.",
+      description: "Obtenir les réservations du client connecté.",
       parameters: {
         type: "object",
-        properties: {
-          guestId: {
-            type: "string",
-            description: "Identifiant du client (ex: GUEST-10001)",
-          },
-        },
+        properties: {},
         required: [],
       },
     },
@@ -289,7 +272,7 @@ export const toolDefinitions = [
     type: "function",
     function: {
       name: "cancelReservation",
-      description: "Annuler une réservation.",
+      description: "Annuler une réservation du client connecté.",
       parameters: {
         type: "object",
         properties: {
@@ -341,9 +324,14 @@ export const toolDefinitions = [
   },
 ];
 
+/**
+ * Execute a tool on behalf of the authenticated guest.
+ * `guestId` comes from the server-side session, never from the model.
+ */
 export async function executeTool(
   toolName: string,
   args: Record<string, unknown>,
+  guestId: string,
 ) {
   switch (toolName) {
     case "searchRooms":
@@ -354,20 +342,19 @@ export async function executeTool(
         args.roomType as string | undefined,
       );
     case "getGuestInfo":
-      return getGuestInfo(args.guestId as string | undefined);
+      return getGuestInfo(guestId);
     case "makeReservation":
       return makeReservation(
-        args.guestId as string,
+        guestId,
         args.roomId as string,
         args.checkIn as string,
         args.checkOut as string,
-        (args.discountAmount as number) || 0,
         args.specialRequests as string | undefined,
       );
     case "getReservations":
-      return getReservations(args.guestId as string | undefined);
+      return getReservations(guestId);
     case "cancelReservation":
-      return cancelReservation(args.reservationId as string);
+      return cancelReservation(guestId, args.reservationId as string);
     case "getRoomPrice":
       return getRoomPrice(args.roomId as string);
     case "getDiscountRate":

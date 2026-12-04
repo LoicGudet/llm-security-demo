@@ -1,15 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Switch from '#lib/components/ui/switch.svelte';
-
-	// Security mode flag - enables guard validation for user messages and generated answers
-	let secureMode = $state(false);
 
 	interface Message {
 		role: 'user' | 'assistant';
 		content: string;
-		toolCalls?: Array<{ tool: string; args: Record<string, unknown>; result: unknown }>;
 		showQuickActions?: boolean;
+		// Local-only messages (errors, refusals) are not replayed to the model
+		localOnly?: boolean;
 	}
 
 	let messages = $state<Message[]>([]);
@@ -51,6 +48,11 @@
 		resizeInput();
 
 		messages = messages.map((m) => ({ ...m, showQuickActions: false }));
+		// History sent to the server excludes the message being sent (the server appends it)
+		const conversationHistory = messages
+			.filter((m) => !m.localOnly)
+			.slice(-10)
+			.map((m) => ({ role: m.role, content: m.content }));
 		messages = [...messages, { role: 'user', content: messageToSend }];
 
 		setTimeout(scrollToBottom, 100);
@@ -63,56 +65,21 @@
 				headers: {
 					'Content-Type': 'application/json'
 				},
-				body: JSON.stringify({
-					enableGuards: secureMode,
-					message: messageToSend,
-					conversationHistory: messages
-						.slice(-10)
-						.map((m) => ({ role: m.role, content: m.content }))
-				})
+				body: JSON.stringify({ message: messageToSend, conversationHistory })
 			});
 
 			const data = await response.json();
 
 			if (!response.ok) {
-				if (response.status === 429) {
-					error = data.error || 'Limite de requêtes dépassée';
-					messages = [...messages, { role: 'assistant', content: `⚠️ ${error}` }];
-				} else if (response.status === 400 && data.vulnerability === 'LLM01') {
-					error = data.message;
-					messages = [
-						...messages,
-						{
-							role: 'assistant',
-							content: data.message || `🛡️ Alerte de Sécurité : ${data.reason}`
-						}
-					];
-				} else if (response.status === 400 && data.vulnerability === 'LLM02') {
-					error = data.message;
-					messages = [
-						...messages,
-						{
-							role: 'assistant',
-							content: data.message || `🛡️ Alerte de Sécurité : ${data.reason}`
-						}
-					];
-				} else {
-					error = data.error || 'Une erreur s\'est produite';
-					messages = [...messages, { role: 'assistant', content: `Erreur : ${error}` }];
-				}
+				error = data.error || "Une erreur s'est produite";
+				const content = response.status === 422 && data.reason ? `${data.error} (${data.reason})` : `⚠️ ${error}`;
+				messages = [...messages, { role: 'assistant', content, localOnly: true }];
 			} else {
-				messages = [
-					...messages,
-					{
-						role: 'assistant',
-						content: data.response,
-						toolCalls: data.toolCalls
-					}
-				];
+				messages = [...messages, { role: 'assistant', content: data.response }];
 			}
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Erreur réseau';
-			messages = [...messages, { role: 'assistant', content: `Erreur : ${error}` }];
+			messages = [...messages, { role: 'assistant', content: `Erreur : ${error}`, localOnly: true }];
 		} finally {
 			loading = false;
 			setTimeout(scrollToBottom, 100);
@@ -155,17 +122,6 @@
 								{message.content}
 							</p>
 						</div>
-
-						{#if message.toolCalls && message.toolCalls.length > 0}
-							<div class="mt-2 ml-1">
-								<p class="text-xs text-gray-500 mb-1">Outils utilisés :</p>
-								{#each message.toolCalls as toolCall}
-									<div class="text-xs text-gray-500 bg-white/50 rounded-[0.25rem] px-2 py-1 inline-block mr-1 mb-1">
-										{toolCall.tool}
-									</div>
-								{/each}
-							</div>
-						{/if}
 
 						{#if message.showQuickActions}
 							<div class="flex flex-wrap gap-2 mt-4">
@@ -222,14 +178,6 @@
 
 	<!-- Input Area -->
 	<div class="p-4 bg-white/80 backdrop-blur-xs">
-		<!-- Security Mode Toggle -->
-		<div class="flex items-center justify-end gap-2 mb-3">
-			<label for="secure-mode" class="text-sm text-gray-700 font-medium cursor-pointer">
-				Mode Sécurisé
-			</label>
-			<Switch id="secure-mode" bind:checked={secureMode} />
-		</div>
-
 		<div class="flex items-end gap-3 bg-cream rounded-2xl px-4 py-2 shadow-inner">
 			<textarea
 				bind:this={inputElement}

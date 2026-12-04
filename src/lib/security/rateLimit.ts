@@ -3,7 +3,7 @@ import { RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS } from '$app/env/private'
 const MAX = Number(RATE_LIMIT_MAX_REQUESTS) || 10;
 const WINDOW_MS = Number(RATE_LIMIT_WINDOW_MS) || 60_000;
 
-// Per-IP sliding window. In-memory: fine for the demo (single process).
+// Per-IP sliding window, in memory: correct for a single Node process only.
 const buckets = new Map<string, number[]>();
 
 export interface RateLimitResult {

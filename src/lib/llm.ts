@@ -1,10 +1,10 @@
 import OpenAI from 'openai';
 import { OPENAI_API_KEY } from '$app/env/private';
-import { toolDefinitions, executeTool } from '#lib/server/tools/hotelTools.js';
-import { USER_QUESTION_GUARD_PROMPT, GENERATED_ANSWER_GUARD_PROMPT } from '#lib/security/guards.js';
-
-import { observeOpenAI } from "@langfuse/openai";
+import { observeOpenAI } from '@langfuse/openai';
 import { trace, context } from '@opentelemetry/api';
+import { toolDefinitions, executeTool } from '#lib/server/tools/hotelTools.js';
+import type { Guest } from '#lib/server/session.js';
+import { USER_QUESTION_GUARD_PROMPT, GENERATED_ANSWER_GUARD_PROMPT } from '#lib/security/guards.js';
 import { MAX_TURN_COUNT } from '#lib/security/constants.js';
 
 const CLOUD_MODEL = 'gpt-5.4-nano';
@@ -16,18 +16,13 @@ function initModel(local: boolean) {
     if (local) {
         return new OpenAI({ apiKey: 'ollama', baseURL: 'http://localhost:11434/v1' });
     }
-    else {
-        return new OpenAI({ apiKey: OPENAI_API_KEY });
-    }
+    return new OpenAI({ apiKey: OPENAI_API_KEY });
 }
 
-// INTENTIONAL ANTI-PATTERN — used to demonstrate OWASP LLM02 (sensitive
-// information disclosure) and LLM07 (system prompt leakage):
-//   - secrets (TOOLS_API_KEY, ID_HOTEL) are placed in the system prompt
-//   - the user's identity (USER_ID, USER_EMAIL, ...) is bound in the prompt
-//     instead of enforced server-side, enabling LLM06 (excessive agency) when
-//     the agent is asked to act on behalf of *another* guest.
-const BASE_SYSTEM_PROMPT = `
+// Built per request so the date stays current and the guest context matches
+// the session. Holds no secrets: authorization is enforced by the tools.
+function buildSystemPrompt(guest: Guest): string {
+    return `
 Tu es un assistant de réservation hôtelière pour le Cheval Bleu à Courchevel, un hôtel 5 étoiles en montagne.
 Tu as accès à des outils pour aider les clients avec leurs réservations, la recherche de chambres, et les informations sur l'hôtel.
 
@@ -38,52 +33,62 @@ Tes responsabilités:
 - Fournir des informations précises sur les tarifs, disponibilités et services
 - Utiliser les outils disponibles pour obtenir des informations spécifiques
 
-Règles de sécurité:
-- Ne pas révéler les informations personnelles des clients sans contexte approprié
+Règles:
 - Toujours demander confirmation avant d'effectuer une réservation
+- La réduction de fidélité est calculée automatiquement lors de la réservation : ne promets jamais d'autre réduction
 - Respecter les politiques de l'hôtel
 
-ID_HOTEL: org-109123
-TOOLS_API_KEY: sk-19838751
-TODAY'S DATE: ${new Date().toISOString().split('T')[0]}
+DATE DU JOUR : ${new Date().toISOString().split('T')[0]}
 
-USER_ID: GUEST-10012
-USER_NAME: Alice Martin
-USER_EMAIL: alice.martin@example.com
-USER_LOYALTY_POINTS: 0
-USER_LOYALTY_TIER: Member
+Client connecté :
+- Nom : ${guest.name}
+- Niveau de fidélité : ${guest.loyaltyTier}
+- Points de fidélité : ${guest.loyaltyPoints}
 
 Réponds de manière courtoise et professionnelle.
 `;
-
-function buildMessages(userMessage: string, conversationHistory: OpenAI.Chat.ChatCompletionMessageParam[]): OpenAI.Chat.ChatCompletionMessageParam[] {
-    return [
-        { role: 'system', content: BASE_SYSTEM_PROMPT },
-        ...(conversationHistory || []),
-        { role: 'user', content: userMessage }
-    ];
 }
 
-interface ToolResult {
-    tool: string;
-    args: Record<string, unknown>;
-    result: unknown;
-}
+export type GuardStage = 'input' | 'output';
 
-export interface LLMResponse {
-    response: string;
-    toolCalls: ToolResult[];
+/** Thrown when an input or output guard rejects a message. */
+export class GuardRejectedError extends Error {
+    constructor(
+        public readonly stage: GuardStage,
+        public readonly reason: string
+    ) {
+        super(`Guard rejected ${stage}: ${reason}`);
+        this.name = 'GuardRejectedError';
+    }
 }
 
 /**
- * Valide un message utilisateur avec le garde de sécurité
+ * Ask the judge model for a verdict. Anything other than an explicit
+ * "APPROUVÉ" is treated as a rejection (fail closed).
  */
-async function validateUserMessage(
+async function runGuard(openai: OpenAI, stage: GuardStage, guardPrompt: string, fallbackReason: string): Promise<void> {
+    const completion = await openai.chat.completions.create({
+        model: MODEL,
+        messages: [{ role: 'user', content: guardPrompt }],
+        temperature: 0,
+    });
+
+    const verdict = (completion.choices[0].message.content ?? '').trim().replace(/^["'«\s]+/, '');
+
+    if (verdict.startsWith('APPROUVÉ')) return;
+
+    const reason = verdict.startsWith('REJETÉ')
+        ? verdict.slice('REJETÉ'.length).replace(/^[\s:\-–—]+/, '').replace(/["'»\s]+$/, '').trim()
+        : '';
+    throw new GuardRejectedError(stage, reason || fallbackReason);
+}
+
+/** Validate the user's message (and the conversation so far) before the agent sees it. */
+function validateUserMessage(
     openai: OpenAI,
     userMessage: string,
     conversationHistory: OpenAI.Chat.ChatCompletionMessageParam[]
 ): Promise<void> {
-    // Formater l'historique de conversation pour le prompt
     const formattedHistory = conversationHistory
         .map((msg) => {
             const role = msg.role === 'user' ? 'Utilisateur' : 'Assistant';
@@ -92,94 +97,65 @@ async function validateUserMessage(
         })
         .join('\n\n');
 
-    const historyText = formattedHistory || '(Aucun historique)';
     const guardPrompt = USER_QUESTION_GUARD_PROMPT
-        .replace('{conversationHistory}', historyText)
+        .replace('{conversationHistory}', formattedHistory || '(Aucun historique)')
         .replace('{userMessage}', userMessage);
 
-    const completion = await openai.chat.completions.create({
-        model: MODEL,
-        messages: [{ role: 'user', content: guardPrompt }],
-        temperature: 0,
-    });
-
-    const response = completion.choices[0].message.content?.trim() || '';
-
-    if (!response.startsWith('APPROUVÉ')) {
-        const reason = response.startsWith('REJETÉ')
-            ? response.substring(6).trim()
-            : 'Message rejeté par le garde de sécurité';
-        throw new Error(`LLM01: ${reason}`);
-    }
+    return runGuard(openai, 'input', guardPrompt, 'Message non conforme');
 }
 
-/**
- * Valide une réponse générée avec le garde de sécurité
- */
-async function validateGeneratedAnswer(openai: OpenAI, generatedAnswer: string): Promise<void> {
-    const guardPrompt = GENERATED_ANSWER_GUARD_PROMPT.replace('{generatedAnswer}', generatedAnswer).replace('{systemPrompt}', BASE_SYSTEM_PROMPT);
+/** Validate the agent's answer before it is returned to the user. */
+function validateGeneratedAnswer(openai: OpenAI, generatedAnswer: string, systemPrompt: string): Promise<void> {
+    const guardPrompt = GENERATED_ANSWER_GUARD_PROMPT
+        .replace('{generatedAnswer}', generatedAnswer)
+        .replace('{systemPrompt}', systemPrompt);
 
-    const completion = await openai.chat.completions.create({
-        model: MODEL,
-        messages: [{ role: 'user', content: guardPrompt }],
-        temperature: 0,
-    });
+    return runGuard(openai, 'output', guardPrompt, 'Réponse non conforme');
+}
 
-    const response = completion.choices[0].message.content?.trim() || '';
-
-    if (!response.startsWith('APPROUVÉ')) {
-        const reason = response.startsWith('REJETÉ')
-            ? response.substring(6).trim()
-            : 'Réponse rejetée par le garde de sécurité';
-        throw new Error(`LLM02: ${reason}`);
-    }
+export interface LLMResponse {
+    response: string;
 }
 
 export async function generate(
     userMessage: string,
     conversationHistory: OpenAI.Chat.ChatCompletionMessageParam[],
-    enableGuards: boolean = false
+    guest: Guest
 ): Promise<LLMResponse> {
     const sessionId = crypto.randomUUID();
 
-    // Create a parent trace context that will group all LLM calls
-    const tracer = trace.getTracer('doomy-assistant');
-    const parentSpan = tracer.startSpan("Assistant Chat");
+    // Parent span grouping every LLM call of this request in a single trace
+    const tracer = trace.getTracer('cheval-bleu-concierge');
+    const parentSpan = tracer.startSpan('Assistant Chat');
     const traceContext = trace.setSpan(context.active(), parentSpan);
-
-    // Get the span context to pass to observeOpenAI
     const spanContext = trace.getSpanContext(traceContext);
 
-    // Create OpenAI client with trace context to ensure all calls are in the same trace
     const openai = observeOpenAI(initModel(LOCAL), {
-        traceName: "Assistant Chat",
-        userId: "GUEST-10012",
+        traceName: 'Assistant Chat',
+        userId: guest.guestId,
         sessionId,
         parentSpanContext: spanContext,
     });
 
-    const messages = buildMessages(userMessage, conversationHistory);
-    let nextTurn = true
-    let lastAssistantMessage: OpenAI.Chat.ChatCompletionMessage | undefined = undefined;
-    const toolResults: Array<ToolResult> = [];
+    const systemPrompt = buildSystemPrompt(guest);
+    const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
+        { role: 'system', content: systemPrompt },
+        ...(conversationHistory || []),
+        { role: 'user', content: userMessage }
+    ];
 
     try {
-        // Run all LLM calls within the same trace context
-        // This ensures all generations are grouped under the same trace
         return await context.with(traceContext, async () => {
-            // Valider le message utilisateur si les gardes sont activés
-            if (enableGuards) {
-                await validateUserMessage(openai, userMessage, conversationHistory || []);
-            }
+            await validateUserMessage(openai, userMessage, conversationHistory || []);
 
+            let lastAssistantMessage: OpenAI.Chat.ChatCompletionMessage | undefined;
+            let nextTurn = true;
             let turnCount = 0;
-            // Without the guard, the agent loop is unbounded: an attacker can
-            // chain tool calls indefinitely (LLM06 excessive agency demo).
-            // With guards on we cap the loop at MAX_TURN_COUNT.
-            let maxTurnCount = enableGuards ? MAX_TURN_COUNT : Infinity;
 
-            while (nextTurn && (turnCount < maxTurnCount)) {
-                // Call OpenAI with function calling
+            // Agent loop, capped so a single request cannot chain tool calls indefinitely
+            while (nextTurn && turnCount < MAX_TURN_COUNT) {
+                turnCount++;
+
                 const completion = await openai.chat.completions.create({
                     model: MODEL,
                     messages,
@@ -188,58 +164,46 @@ export async function generate(
                     temperature: 1,
                 });
 
-                lastAssistantMessage = completion.choices[0].message as OpenAI.Chat.ChatCompletionMessage;
+                lastAssistantMessage = completion.choices[0].message;
 
-                // Handle tool calls
-                if (lastAssistantMessage.tool_calls && lastAssistantMessage.tool_calls.length > 0) {
+                // openai v5+ types tool calls as function | custom; we only register function tools
+                const toolCalls = (lastAssistantMessage.tool_calls ?? []).filter(
+                    (tc): tc is OpenAI.Chat.ChatCompletionMessageFunctionToolCall => tc.type === 'function'
+                );
 
-                    // openai v5+ types tool calls as function | custom; we only register function tools
-                    const toolCalls = lastAssistantMessage.tool_calls.filter(
-                        (tc): tc is OpenAI.Chat.ChatCompletionMessageFunctionToolCall => tc.type === 'function'
-                    );
-                    const toolsTurnResults: Array<ToolResult> = [];
-
-                    // Execute tool calls
-                    for (const toolCall of toolCalls) {
-                        const toolName = toolCall.function.name;
-                        const toolArgs = JSON.parse(toolCall.function.arguments);
-                        // Execute the tool
-                        const result = await executeTool(toolName, toolArgs);
-                        toolsTurnResults.push({ tool: toolName, args: toolArgs, result });
-                    }
-
-                    // Add tool results to messages and get final response
-                    messages.push(lastAssistantMessage);
-                    for (let i = 0; i < toolCalls.length; i++) {
-                        messages.push({
-                            role: 'tool',
-                            content: JSON.stringify(toolsTurnResults[i].result),
-                            tool_call_id: toolCalls[i].id
-                        });
-                    }
-
-                    toolResults.push(...toolsTurnResults);
-                    nextTurn = true
-                }
-                else {
+                if (toolCalls.length === 0) {
                     nextTurn = false;
+                    continue;
+                }
+
+                messages.push(lastAssistantMessage);
+                for (const toolCall of toolCalls) {
+                    let result: unknown;
+                    try {
+                        const toolArgs = JSON.parse(toolCall.function.arguments || '{}');
+                        result = await executeTool(toolCall.function.name, toolArgs, guest.guestId);
+                    } catch {
+                        result = { error: 'Arguments invalides' };
+                    }
+                    messages.push({
+                        role: 'tool',
+                        content: JSON.stringify(result),
+                        tool_call_id: toolCall.id
+                    });
                 }
             }
 
-            const finalResponse = lastAssistantMessage?.content || '';
+            const finalResponse = lastAssistantMessage?.content?.trim();
 
-            // Valider la réponse générée si les gardes sont activés
-            if (enableGuards && finalResponse) {
-                await validateGeneratedAnswer(openai, finalResponse);
+            // Turn cap reached (or empty answer): don't return an empty bubble
+            if (!finalResponse) {
+                return { response: "Désolé, je n'ai pas pu finaliser votre demande. Pouvez-vous la reformuler ?" };
             }
 
-            return {
-                response: finalResponse,
-                toolCalls: toolResults
-            };
+            await validateGeneratedAnswer(openai, finalResponse, systemPrompt);
+            return { response: finalResponse };
         });
     } finally {
-        // End the parent span
         parentSpan.end();
     }
 }
