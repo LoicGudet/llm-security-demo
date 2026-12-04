@@ -49,7 +49,7 @@ If a refactor would defeat one of the demos, ask first.
 
 - SvelteKit 3 + Svelte 5 + Vite 8 + Tailwind 4 (config lives in `vite.config.ts` and the `@theme` block of `src/app.css`; no `svelte.config.js` / `tailwind.config.js`). Node >= 22.17.
 - Internal imports use `#lib/…` (package.json subpath imports) with explicit extensions; private env vars are declared in `src/env.ts` and imported from `$app/env/private`.
-- OpenAI SDK with `gpt-4.1-nano` by default; flip `LOCAL` in `src/lib/llm.ts`
+- OpenAI SDK with `gpt-5.4-nano` by default; flip `LOCAL` in `src/lib/llm.ts`
   to run against Ollama (`llama3.1:latest` by default)
 - Langfuse tracing — optional; empty env vars disable it
 

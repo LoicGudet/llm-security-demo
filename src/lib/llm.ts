@@ -7,7 +7,7 @@ import { observeOpenAI } from "@langfuse/openai";
 import { trace, context } from '@opentelemetry/api';
 import { MAX_TURN_COUNT } from '#lib/security/constants.js';
 
-const CLOUD_MODEL = 'gpt-4.1-nano';
+const CLOUD_MODEL = 'gpt-5.4-nano';
 const LOCAL_MODEL = 'llama3.1:latest';
 const LOCAL = false;
 const MODEL = LOCAL ? LOCAL_MODEL : CLOUD_MODEL;
