@@ -1,4 +1,4 @@
-import hotelData from "$lib/data/hotelData.json";
+import hotelData from "#lib/data/hotelData.json";
 
 interface RoomInfo {
   roomId: string;

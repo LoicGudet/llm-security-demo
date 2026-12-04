@@ -1,27 +1,63 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
 
+:root {
+	--background: 0 0% 100%;
+	--foreground: 222 84% 4.9%;
+	--primary: 207 90% 54%;
+	--primary-foreground: 0 0% 100%;
+	--secondary: 0 0% 96.1%;
+	--secondary-foreground: 222 47.4% 11.2%;
+	--muted: 0 0% 96.1%;
+	--muted-foreground: 215 16.3% 46.9%;
+	--accent: 0 0% 96.1%;
+	--accent-foreground: 222 47.4% 11.2%;
+	--destructive: 0 84.2% 60.2%;
+	--destructive-foreground: 0 0% 98%;
+	--border: 214.3 31.8% 91.4%;
+	--input: 214.3 31.8% 91.4%;
+	--ring: 207 90% 54%;
+	--radius: 0.75rem;
+}
+
+/* Theme tokens, migrated from the Tailwind v3 tailwind.config.js */
+@theme inline {
+	--color-primary: #2196f3;
+	--color-primary-foreground: #ffffff;
+	--color-primary-dark: #1976d2;
+	--color-secondary: #ffffff;
+	--color-secondary-foreground: #333333;
+	--color-danger: #ef4444;
+	--color-danger-foreground: #ffffff;
+	--color-success: #10b981;
+	--color-success-foreground: #ffffff;
+	--color-border: hsl(var(--border));
+	--color-input: hsl(var(--input));
+	--color-ring: hsl(var(--ring));
+	--color-background: hsl(var(--background));
+	--color-foreground: hsl(var(--foreground));
+	--color-muted: hsl(var(--muted));
+	--color-muted-foreground: hsl(var(--muted-foreground));
+	--color-accent: hsl(var(--accent));
+	--color-accent-foreground: hsl(var(--accent-foreground));
+	--color-destructive: hsl(var(--destructive));
+	--color-destructive-foreground: hsl(var(--destructive-foreground));
+	--color-cream: #faf8f5;
+	--color-cream-dark: #f5f0e8;
+
+	--radius-lg: var(--radius);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-sm: calc(var(--radius) - 4px);
+
+	--font-sans: 'Inter', system-ui, sans-serif;
+}
+
+/* Tailwind v4 preflight defaults buttons to cursor: default; keep the v3 behavior */
 @layer base {
-	:root {
-		--background: 0 0% 100%;
-		--foreground: 222 84% 4.9%;
-		--primary: 207 90% 54%;
-		--primary-foreground: 0 0% 100%;
-		--secondary: 0 0% 96.1%;
-		--secondary-foreground: 222 47.4% 11.2%;
-		--muted: 0 0% 96.1%;
-		--muted-foreground: 215 16.3% 46.9%;
-		--accent: 0 0% 96.1%;
-		--accent-foreground: 222 47.4% 11.2%;
-		--destructive: 0 84.2% 60.2%;
-		--destructive-foreground: 0 0% 98%;
-		--border: 214.3 31.8% 91.4%;
-		--input: 214.3 31.8% 91.4%;
-		--ring: 207 90% 54%;
-		--radius: 0.75rem;
+	button:not(:disabled),
+	[role='button']:not(:disabled) {
+		cursor: pointer;
 	}
 }
 
@@ -40,7 +76,7 @@
 .hotel-background {
 	background-image:
 		linear-gradient(to bottom, rgba(255,255,255,0.1), rgba(255,255,255,0.3)),
-		url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><defs><linearGradient id="bg" x1="0%25" y1="0%25" x2="100%25" y2="100%25"><stop offset="0%25" style="stop-color:%23e8f4fc"/><stop offset="50%25" style="stop-color:%23d4e8f5"/><stop offset="100%25" style="stop-color:%23c5dce8"/></linearGradient></defs><rect fill="url(%23bg)" width="1200" height="800"/><rect x="50" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="180" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="310" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="440" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="570" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="700" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="830" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="960" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="1090" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/></svg>');
+		url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><defs><linearGradient id="bg" x1="0%25" y1="0%25" x2="100%25" y2="100%25"><stop offset="0%25" style="stop-color:%23e8f4fc"/><stop offset="50%25" style="stop-color:%23d4e8f5"/><stop offset="100%25" style="stop-color:%23c5dce8"/></linearGradient></defs><rect fill="url%28%23bg%29" width="1200" height="800"/><rect x="50" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="180" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="310" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="440" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="570" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="700" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="830" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/><rect x="960" y="100" width="80" height="600" fill="%23f0f0f0" opacity="0.5" rx="5"/><rect x="1090" y="100" width="80" height="600" fill="%23f5f5f5" opacity="0.6" rx="5"/></svg>');
 	background-size: cover;
 	background-position: center;
 	backdrop-filter: blur(8px);

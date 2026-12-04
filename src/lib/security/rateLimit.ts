@@ -1,4 +1,4 @@
-import { RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS } from '$env/static/private';
+import { RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS } from '$app/env/private';
 
 const MAX = Number(RATE_LIMIT_MAX_REQUESTS) || 10;
 const WINDOW_MS = Number(RATE_LIMIT_WINDOW_MS) || 60_000;
