@@ -2,7 +2,7 @@
   "run": {
     "date": "2026-12-07",
     "subject": "llm-security-demo",
-    "commit": "9439690",
+    "commit": "2335bca",
     "sources": {
       "github-api": "not connected",
       "jira": "not connected",
