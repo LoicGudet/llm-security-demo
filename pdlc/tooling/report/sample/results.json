@@ -2,7 +2,7 @@
   "run": {
     "date": "2026-12-07",
     "subject": "llm-security-demo",
-    "commit": "2335bca",
+    "commit": "5e7ba09",
     "sources": {
       "github-api": "not connected",
       "jira": "not connected",
@@ -32,7 +32,7 @@
       ],
       "source": "github-api",
       "evidence_class": "Verified",
-      "result": "no access",
+      "result": "n/a",
       "reason": "The source github-api is not connected in this demo.",
       "evidence": []
     },
@@ -58,8 +58,12 @@
       ],
       "source": "repo-files",
       "evidence_class": "Indicator",
-      "result": "review",
-      "reason": "Sections found: Assets, Trust boundaries, Threats.",
+      "result": "measured",
+      "values": [
+        "Assets: found",
+        "Trust boundaries: found",
+        "Threats: found"
+      ],
       "evidence": [
         "docs/security/threat-model.md"
       ]
@@ -71,8 +75,11 @@
       ],
       "source": "repo-files",
       "evidence_class": "Indicator",
-      "result": "review",
-      "reason": "15 of 15 threats name a mitigation or an accepted risk.",
+      "result": "measured",
+      "values": [
+        "Threats in the table: 15",
+        "Naming a mitigation or an accepted risk: 15"
+      ],
       "evidence": [
         "docs/security/threat-model.md"
       ]
@@ -97,8 +104,10 @@
       ],
       "source": "repo-files",
       "evidence_class": "Indicator",
-      "result": "review",
-      "reason": "A Stop hook runs the tests.",
+      "result": "measured",
+      "values": [
+        "Stop hook that runs the tests: yes"
+      ],
       "evidence": [
         ".claude/settings.json"
       ]
@@ -124,7 +133,7 @@
       ],
       "source": "jira",
       "evidence_class": "Verified",
-      "result": "no access",
+      "result": "n/a",
       "reason": "The source jira is not connected in this demo.",
       "evidence": []
     },
@@ -138,7 +147,7 @@
       ],
       "source": "github-api",
       "evidence_class": "Verified",
-      "result": "no access",
+      "result": "n/a",
       "reason": "The source github-api is not connected in this demo.",
       "evidence": []
     },
@@ -150,8 +159,14 @@
       ],
       "source": "repo-files",
       "evidence_class": "Indicator",
-      "result": "review",
-      "reason": "The file declares: 1 approving review, code-owner review, no force push, required check ci, no bypass.",
+      "result": "measured",
+      "values": [
+        "Approving reviews required: 1",
+        "Code-owner review required: yes",
+        "Force push blocked: yes",
+        "Required check ci: yes",
+        "Bypass actors: none"
+      ],
       "evidence": [
         "pdlc/tooling/github/ruleset-production-merge-gate.json"
       ]
@@ -178,8 +193,11 @@
       ],
       "source": "repo-files",
       "evidence_class": "Indicator",
-      "result": "review",
-      "reason": "Scripts run by CI: build, check, test.",
+      "result": "measured",
+      "values": [
+        "Scripts run by CI: build, check, test",
+        "Not in package.json: none"
+      ],
       "evidence": [
         "package.json",
         ".github/workflows/audit.yml",
@@ -195,8 +213,11 @@
       ],
       "source": "repo-files",
       "evidence_class": "Indicator",
-      "result": "review",
-      "reason": "4 test files. 6 negative cases in tests/adversarial-prompts.json.",
+      "result": "measured",
+      "values": [
+        "Test files: 4",
+        "Negative cases: 6"
+      ],
       "evidence": [
         "tests/guards.test.ts",
         "tests/hooks.test.ts",
@@ -212,8 +233,11 @@
       ],
       "source": "repo-files",
       "evidence_class": "Indicator",
-      "result": "review",
-      "reason": "14 of 14 criteria and refusal cases name a test ID.",
+      "result": "measured",
+      "values": [
+        "Criteria and refusal cases: 14",
+        "Naming a test ID: 14"
+      ],
       "evidence": [
         "docs/features/train-booking.md"
       ]
@@ -225,8 +249,10 @@
       ],
       "source": "repo-files",
       "evidence_class": "Indicator",
-      "result": "review",
-      "reason": "The template has 4 checklist items.",
+      "result": "measured",
+      "values": [
+        "Checklist items: 4 (expected at least 3)"
+      ],
       "evidence": [
         ".github/pull_request_template.md"
       ]
@@ -252,7 +278,7 @@
       ],
       "source": "jira",
       "evidence_class": "Verified",
-      "result": "no access",
+      "result": "n/a",
       "reason": "The source jira is not connected in this demo.",
       "evidence": []
     }
@@ -264,7 +290,7 @@
       "phase": "plan",
       "page": "pdlc/docs/plan/backlog.md",
       "text": "Every story has acceptance criteria, recorded before implementation starts.",
-      "result": "no access",
+      "result": "n/a",
       "checks": [
         "k-jira-start-gate"
       ]
@@ -286,7 +312,7 @@
       "phase": "design",
       "page": "pdlc/docs/design/ai-conduct.md",
       "text": "Every AI-generated change is read as a diff, run through the team's tests and revised until it meets the standard of hand-written code. It merges only with one approval from someone other than the author.",
-      "result": "no access",
+      "result": "n/a",
       "checks": [
         "k-assistant-tests-hook",
         "k-merge-gate"
@@ -309,7 +335,7 @@
       "phase": "design",
       "page": "pdlc/docs/design/threat-modeling.md",
       "text": "Security requirements for a change are identified during design, recorded with the design, and updated as the design evolves.",
-      "result": "review",
+      "result": "measured",
       "checks": [
         "k-threat-model"
       ]
@@ -320,7 +346,7 @@
       "phase": "design",
       "page": "pdlc/docs/design/threat-modeling.md",
       "text": "Each identified threat has a mitigation, or an acceptance with a recorded justification.",
-      "result": "review",
+      "result": "measured",
       "checks": [
         "k-threat-rows"
       ]
@@ -331,7 +357,7 @@
       "phase": "design",
       "page": "pdlc/docs/design/architecture.md",
       "text": "Each ADR is approved by someone other than its author before the decision is treated as accepted.",
-      "result": "no access",
+      "result": "n/a",
       "checks": [
         "k-adr-review"
       ]
@@ -364,7 +390,7 @@
       "phase": "build",
       "page": "pdlc/docs/build/code-review.md",
       "text": "Every merge to a protected branch goes through a pull request with at least one approving review from someone other than the author. Required automated checks pass before it can merge, and direct commits to the branch are blocked.",
-      "result": "no access",
+      "result": "n/a",
       "checks": [
         "k-merge-gate",
         "k-ruleset-file"
@@ -376,7 +402,7 @@
       "phase": "build",
       "page": "pdlc/docs/build/code-review.md",
       "text": "Reviewers check each change against a checklist that fits its type. Riskier changes get a deeper review.",
-      "result": "review",
+      "result": "measured",
       "checks": [
         "k-pr-template"
       ]
@@ -387,7 +413,7 @@
       "phase": "build",
       "page": "pdlc/docs/build/testing.md",
       "text": "For each story, the new and changed automated tests are reviewed in its pull request, and all automated tests pass before it merges.",
-      "result": "no access",
+      "result": "n/a",
       "checks": [
         "k-merge-gate",
         "k-ci-workflow"
@@ -399,7 +425,7 @@
       "phase": "build",
       "page": "pdlc/docs/build/testing.md",
       "text": "Security features have functional tests, and the test suite includes a test for each vulnerability reported before.",
-      "result": "review",
+      "result": "measured",
       "checks": [
         "k-tests-present"
       ]
@@ -410,7 +436,7 @@
       "phase": "build",
       "page": "pdlc/docs/build/testing.md",
       "text": "QA validates each story: the test that validates it is written by QA, not by the developer who implemented the story.",
-      "result": "no access",
+      "result": "n/a",
       "checks": [
         "k-jira-start-gate"
       ]
@@ -421,7 +447,7 @@
       "phase": "build",
       "page": "pdlc/docs/build/testing.md",
       "text": "Every test has a unique identifier, and its description and results are kept where any team member can reach them.",
-      "result": "review",
+      "result": "measured",
       "checks": [
         "k-criteria-test-ids"
       ]
@@ -432,7 +458,7 @@
       "phase": "deploy",
       "page": "pdlc/docs/deploy/cicd.md",
       "text": "Application builds run in an automated, repeatable pipeline, and its required checks block the merge when they fail.",
-      "result": "no access",
+      "result": "n/a",
       "checks": [
         "k-merge-gate",
         "k-ruleset-file",
@@ -445,7 +471,7 @@
       "phase": "deploy",
       "page": "pdlc/docs/deploy/sign-off.md",
       "text": "Every production release has a documented sign-off that records the approver, their role, the decision and the date.",
-      "result": "no access",
+      "result": "n/a",
       "checks": [
         "k-release-signoff"
       ]
@@ -456,7 +482,7 @@
       "phase": "deploy",
       "page": "pdlc/docs/deploy/sign-off.md",
       "text": "The release approver is not the sole author of the changes in the release.",
-      "result": "no access",
+      "result": "n/a",
       "checks": [
         "k-release-signoff"
       ]
@@ -478,7 +504,7 @@
       "phase": "deploy",
       "page": "pdlc/docs/deploy/cicd.md",
       "text": "Contributors can reproduce the CI run locally.",
-      "result": "review",
+      "result": "measured",
       "checks": [
         "k-ci-parity"
       ]
