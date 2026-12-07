@@ -1,0 +1,130 @@
+name: node-ci
+
+# Reusable workflow: the checks every Node project of the team runs on a pull request.
+# Called from the project's ci.yml, which adds the aggregate job `ci` that the ruleset requires.
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        type: string
+        default: "22"
+      build-env:
+        description: Lines KEY=VALUE set for the build, for variables the build needs but does not use.
+        type: string
+        default: ""
+      invariant-script:
+        description: Script that checks the project's invariants (for example scripts/check-invariants.mjs). Empty to skip.
+        type: string
+        default: ""
+      significant-paths:
+        description: Space-separated glob patterns. A change on one of them needs an ADR change. Empty to skip.
+        type: string
+        default: ""
+      adr-dir:
+        type: string
+        default: docs/adr/
+      pr-title-pattern:
+        description: Extended regular expression the pull request title must match.
+        type: string
+        default: '^(feature|bug|maintenance): [A-Z][A-Z0-9]+-[0-9]+: .+'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+      - name: Set the build environment
+        env:
+          BUILD_ENV: ${{ inputs.build-env }}
+        run: |
+          if [ -n "$BUILD_ENV" ]; then printf '%s\n' "$BUILD_ENV" >> "$GITHUB_ENV"; fi
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  invariants:
+    if: ${{ inputs.invariant-script != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Check the invariants
+        env:
+          SCRIPT: ${{ inputs.invariant-script }}
+        run: node "$SCRIPT"
+
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the pull request title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PATTERN: ${{ inputs.pr-title-pattern }}
+        run: |
+          if ! printf '%s' "$PR_TITLE" | grep -Eq "$PATTERN"; then
+            echo "The title must match: $PATTERN"
+            echo "Got: $PR_TITLE"
+            exit 1
+          fi
+
+  adr-on-significant-path:
+    if: github.event_name == 'pull_request' && inputs.significant-paths != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require an ADR change for significant paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HAS_NO_ADR_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'no-adr') }}
+          SIGNIFICANT_PATHS: ${{ inputs.significant-paths }}
+          ADR_DIR: ${{ inputs.adr-dir }}
+        run: |
+          set -f  # keep the patterns as written: no expansion against the checked-out files
+          files=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          hit=false
+          for pattern in $SIGNIFICANT_PATHS; do
+            while IFS= read -r file; do
+              # shellcheck disable=SC2053
+              if [[ -n "$file" && "$file" == $pattern ]]; then hit=true; fi
+            done <<< "$files"
+          done
+          if [ "$hit" = false ]; then
+            echo "No significant path changed."
+            exit 0
+          fi
+          if printf '%s\n' "$files" | grep -q "^$ADR_DIR"; then
+            echo "A significant path changed and $ADR_DIR was updated."
+            exit 0
+          fi
+          if [ "$HAS_NO_ADR_LABEL" = "true" ]; then
+            echo "A significant path changed without an ADR; the label no-adr is set."
+            exit 0
+          fi
+          echo "A change on a significant path ($SIGNIFICANT_PATHS) needs an ADR or an ADR update in $ADR_DIR."
+          echo "If none applies, add the label no-adr and explain why in the pull request."
+          exit 1
