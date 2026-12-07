@@ -1,0 +1,45 @@
+name: audit
+
+# Runs the tests of the tooling, then the audit. The full report (HTML) is an artifact; the job summary shows the counts.
+# It is not a required check: the report shows where the team stands, the ruleset enforces.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["pdlc/**", ".github/**", ".claude/**", "docs/**", "CLAUDE.md"]
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Test the tooling
+        run: uv run --with pytest python -m pytest pdlc/tooling/tests
+      - name: Run the audit
+        run: python3 pdlc/tooling/audit/audit.py --out results.json
+      - name: Build the report
+        if: ${{ !cancelled() }}
+        env:
+          LINK_BASE: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 pdlc/tooling/report/build_report.py results.json report.html --link-base "$LINK_BASE" --summary summary.md
+          {
+            echo "## Compliance report"
+            echo
+            cat summary.md
+            echo
+            echo "The full report is the artifact \`compliance-report\` (report.html)."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: compliance-report
+          path: |
+            results.json
+            report.html

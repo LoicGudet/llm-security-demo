@@ -1,0 +1,233 @@
+import json
+from pathlib import Path
+
+import pytest
+
+import audit
+
+REPO = Path(audit.__file__).resolve().parents[3]
+
+
+def write(root: Path, rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def res(result: str, cls: str = "Verified") -> dict:
+    return {"result": result, "evidence_class": cls}
+
+
+# --- roll-up ----------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "results, expected",
+    [
+        ([res("pass"), res("fail")], "fail"),
+        ([res("pass"), res("no access"), res("not measurable")], "no access"),
+        ([res("pass"), res("not measurable")], "not measurable"),
+        ([res("pass"), res("pass", "Attested")], "pass"),
+        ([res("review", "Indicator")], "review"),
+        ([res("pass"), res("review", "Indicator")], "pass"),
+        ([res("no access"), res("review", "Indicator")], "no access"),
+    ],
+)
+def test_roll_up_worst_wins_and_indicators_do_not_count(results, expected):
+    assert audit.roll_up(results) == expected
+
+
+# --- control points and validation -----------------------------------------
+
+def test_read_control_points_parses_level_and_text_and_sorts(tmp_path):
+    write(tmp_path, "pdlc/docs/build/demo.md", "\n".join([
+        "# Demo",
+        "- [ ] **demo-50 (COULD)** — A suggestion. → `k-a`",
+        "- [ ] **demo-01 (MUST)** — A rule. → `k-a`, `k-b`",
+        "- [ ] **demo-20 (SHOULD)** — An expectation.",
+    ]))
+    points = audit.read_control_points(tmp_path)
+    assert [p["id"] for p in points] == ["demo-01", "demo-20", "demo-50"]
+    assert points[0]["text"] == "A rule."
+    assert points[0]["phase"] == "build"
+    assert points[0]["page"] == "pdlc/docs/build/demo.md"
+
+
+def test_validate_reports_unknown_unrunnable_and_uncovered():
+    points = [{"id": "a-01"}, {"id": "a-02"}]
+    checks = [
+        {"id": "k-1", "control_points": ["a-01", "zzz-01"], "source": "repo-files", "run": "no_such_runner"},
+        {"id": "k-1", "control_points": ["a-01"], "source": "jira", "run": None},
+    ]
+    errors = audit.validate(points, checks)
+    assert "duplicate check k-1" in errors
+    assert "k-1 covers unknown control point zzz-01" in errors
+    assert any("no runner" in e for e in errors)
+    assert "control point a-02 has no check" in errors
+
+
+def test_check_on_unconnected_source_is_no_access(tmp_path):
+    check = {"id": "k-x", "control_points": ["a-01"], "source": "jira", "evidence_class": "Verified", "run": None}
+    result = audit.run_check(tmp_path, check)
+    assert result["result"] == "no access"
+    assert "jira" in result["reason"]
+
+
+# --- checks -----------------------------------------------------------------
+
+def test_adr_format(tmp_path):
+    good = "# ADR-0001\n\n- **Status:** Accepted\n\n## Context\n\n## Decision\n\n## Consequences\n"
+    write(tmp_path, "docs/adr/0001-a.md", good)
+    assert audit.adr_format(tmp_path, {"dir": "docs/adr"})[0] == "pass"
+    write(tmp_path, "docs/adr/0002-b.md", "# ADR-0002\n\n## Context\n\n## Decision\n")
+    result, reason, _ = audit.adr_format(tmp_path, {"dir": "docs/adr"})
+    assert result == "fail"
+    assert "0002-b.md: missing Status, Consequences" in reason
+
+
+def test_adr_format_fails_without_adr(tmp_path):
+    assert audit.adr_format(tmp_path, {"dir": "docs/adr"})[0] == "fail"
+
+
+def test_adr_location(tmp_path):
+    p = {"glob": "docs/adr/[0-9][0-9][0-9][0-9]-*.md"}
+    assert audit.adr_location(tmp_path, p)[0] == "fail"
+    write(tmp_path, "docs/adr/0001-a.md", "x")
+    assert audit.adr_location(tmp_path, p)[0] == "pass"
+
+
+def test_threat_model_and_rows(tmp_path):
+    write(tmp_path, "tm.md", "\n".join([
+        "# Threat model", "", "## Assets", "", "## Threats", "",
+        "| Threat | Mitigation | Where |", "| --- | --- | --- |",
+        "| A | Guard | code |", "| B |  | code |", "",
+        "## Known residual risks",
+    ]))
+    _, reason, _ = audit.threat_model(tmp_path, {"path": "tm.md", "sections": ["Assets", "Threats", "Trust boundaries"]})
+    assert "Sections found: Assets, Threats." in reason and "Missing: Trust boundaries." in reason
+    _, reason, _ = audit.threat_rows(tmp_path, {"path": "tm.md", "heading": "Threats"})
+    assert reason.startswith("1 of 2 threats")
+
+
+def test_assistant_denies_secrets(tmp_path):
+    p = {"path": ".claude/settings.json", "patterns": ["Read(./.env)", "Read(./.env.*)"]}
+    write(tmp_path, p["path"], json.dumps({"permissions": {"deny": ["Read(./.env)"]}}))
+    result, reason, _ = audit.assistant_denies_secrets(tmp_path, p)
+    assert result == "fail" and "Read(./.env.*)" in reason
+    write(tmp_path, p["path"], json.dumps({"permissions": {"deny": p["patterns"]}}))
+    assert audit.assistant_denies_secrets(tmp_path, p)[0] == "pass"
+
+
+def test_assistant_tests_hook(tmp_path):
+    p = {"path": ".claude/settings.json", "event": "Stop", "contains": "tests"}
+    settings = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "node scripts/hooks/tests-pass.mjs"}]}]}}
+    write(tmp_path, p["path"], json.dumps(settings))
+    assert audit.assistant_tests_hook(tmp_path, p)[1] == "A Stop hook runs the tests."
+    write(tmp_path, p["path"], json.dumps({"hooks": {}}))
+    assert audit.assistant_tests_hook(tmp_path, p)[1] == "No Stop hook runs the tests."
+
+
+def test_assistant_rules_file(tmp_path):
+    p = {"paths": ["CLAUDE.md", "AGENTS.md"]}
+    assert audit.assistant_rules_file(tmp_path, p)[0] == "fail"
+    write(tmp_path, "AGENTS.md", "  \n")
+    assert audit.assistant_rules_file(tmp_path, p)[0] == "fail"
+    write(tmp_path, "AGENTS.md", "Rules")
+    assert audit.assistant_rules_file(tmp_path, p)[0] == "pass"
+
+
+def test_ruleset_file_states_what_is_and_is_not_declared(tmp_path):
+    p = {"path": "ruleset.json", "check": "ci"}
+    ruleset = {
+        "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}],
+        "bypass_actors": [{"actor_id": 1}],
+    }
+    write(tmp_path, p["path"], json.dumps(ruleset))
+    result, reason, _ = audit.ruleset_file(tmp_path, p)
+    assert result == "review"
+    assert "Not declared: 0 approving review, code-owner review, no force push, required check ci, no bypass." in reason
+
+
+CALLER = "on:\n  pull_request:\njobs:\n  checks:\n    uses: ./.github/workflows/node-ci.yml\n  ci:\n    if: always()\n    needs: [checks]\n    runs-on: ubuntu-latest\n"
+CALLED = "on:\n  workflow_call:\njobs:\n  test:\n    runs-on: ubuntu-latest\n  build:\n    runs-on: ubuntu-latest\n"
+CI_PARAMS = {"path": ".github/workflows/ci.yml", "aggregate": "ci", "test": "test"}
+
+
+def test_ci_workflow_follows_a_called_workflow(tmp_path):
+    write(tmp_path, ".github/workflows/ci.yml", CALLER)
+    assert audit.ci_workflow(tmp_path, CI_PARAMS)[0] == "fail"  # called file missing: no test job
+    write(tmp_path, ".github/workflows/node-ci.yml", CALLED)
+    result, _, evidence = audit.ci_workflow(tmp_path, CI_PARAMS)
+    assert result == "pass"
+    assert ".github/workflows/node-ci.yml" in evidence
+
+
+def test_ci_workflow_needs_an_aggregate_job_and_pull_request_trigger(tmp_path):
+    write(tmp_path, ".github/workflows/node-ci.yml", CALLED)
+    write(tmp_path, ".github/workflows/ci.yml", "on:\n  push:\njobs:\n  checks:\n    uses: ./.github/workflows/node-ci.yml\n")
+    result, reason, _ = audit.ci_workflow(tmp_path, CI_PARAMS)
+    assert result == "fail"
+    assert "does not run on pull requests" in reason
+    assert "no aggregate job 'ci' with needs" in reason
+
+
+def test_ci_parity_lists_scripts_missing_from_package(tmp_path):
+    write(tmp_path, "package.json", json.dumps({"scripts": {"test": "x"}}))
+    write(tmp_path, ".github/workflows/ci.yml", "      - run: npm ci\n      - run: npm run build\n      - run: npm test\n")
+    _, reason, _ = audit.ci_parity(tmp_path, {"workflows": ".github/workflows/*.yml", "package": "package.json"})
+    assert "Scripts run by CI: build, test." in reason
+    assert "Not in package.json: build." in reason
+
+
+def test_tests_present(tmp_path):
+    write(tmp_path, "tests/a.test.ts", "")
+    write(tmp_path, "tests/adversarial.json", json.dumps([1, 2, 3]))
+    _, reason, _ = audit.tests_present(tmp_path, {"test_glob": "tests/*.test.ts", "negative_cases": "tests/adversarial.json"})
+    assert reason == "1 test files. 3 negative cases in tests/adversarial.json."
+
+
+def test_criteria_test_ids(tmp_path):
+    write(tmp_path, "docs/features/s.md", "\n".join([
+        "| ID | Criterion | Test ID |", "| --- | --- | --- |",
+        "| AC-1 | One | T-1 |", "| AC-2 | Two |  |", "| R-1 | Case | R-T1 |", "| X-1 | Not counted | T |",
+    ]))
+    _, reason, _ = audit.criteria_test_ids(tmp_path, {"glob": "docs/features/*.md"})
+    assert reason == "2 of 3 criteria and refusal cases name a test ID."
+
+
+def test_pr_template(tmp_path):
+    p = {"path": ".github/pull_request_template.md", "min_items": 3}
+    write(tmp_path, p["path"], "- [ ] a\n- [ ] b\n")
+    assert audit.pr_template(tmp_path, p)[1] == "The template has 2 checklist items (fewer than 3)."
+
+
+RELEASE = "on:\n  workflow_dispatch:\n    inputs:\n      version:\n        required: true\njobs:\n  record:\n    needs: [test]\n    steps:\n      - run: echo > release-record.json\n"
+
+
+def test_release_record(tmp_path):
+    p = {"path": ".github/workflows/release.yml"}
+    write(tmp_path, p["path"], RELEASE)
+    assert audit.release_record(tmp_path, p)[0] == "pass"
+    write(tmp_path, p["path"], "on:\n  workflow_dispatch:\njobs:\n  a:\n    steps: []\n")
+    result, reason, _ = audit.release_record(tmp_path, p)
+    assert result == "fail" and "does not require a version" in reason
+
+
+# --- the demo itself --------------------------------------------------------
+
+def test_demo_checks_match_practice_pages():
+    points = audit.read_control_points(REPO)
+    checks = json.loads((REPO / "pdlc/tooling/audit/checks.json").read_text(encoding="utf-8"))["checks"]
+    assert audit.validate(points, checks) == []
+
+
+def test_demo_audit_has_no_failure_and_a_result_per_control_point():
+    report = audit.run(REPO, "2026-01-01")
+    results = {p["id"]: p["result"] for p in report["control_points"]}
+    assert len(results) == len(audit.read_control_points(REPO))
+    assert "fail" not in results.values()
+
+
+def test_main_writes_results_and_exits_zero(tmp_path):
+    out = tmp_path / "results.json"
+    assert audit.main(["--root", str(REPO), "--out", str(out), "--date", "2026-01-01"]) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["run"]["date"] == "2026-01-01"

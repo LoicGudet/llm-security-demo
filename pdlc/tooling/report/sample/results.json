@@ -1,0 +1,487 @@
+{
+  "run": {
+    "date": "2026-12-07",
+    "subject": "llm-security-demo",
+    "commit": "9439690",
+    "sources": {
+      "github-api": "not connected",
+      "jira": "not connected",
+      "repo-files": "connected"
+    }
+  },
+  "checks": [
+    {
+      "check_id": "k-adr-format",
+      "control_points": [
+        "architecture-02"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "result": "pass",
+      "reason": "3 ADRs have Status, Context, Decision and Consequences.",
+      "evidence": [
+        "docs/adr/0001-authorization-in-tools.md",
+        "docs/adr/0002-guards-always-on.md",
+        "docs/adr/0003-train-booking.md"
+      ]
+    },
+    {
+      "check_id": "k-adr-review",
+      "control_points": [
+        "architecture-20"
+      ],
+      "source": "github-api",
+      "evidence_class": "Verified",
+      "result": "no access",
+      "reason": "The source github-api is not connected in this demo.",
+      "evidence": []
+    },
+    {
+      "check_id": "k-adr-location",
+      "control_points": [
+        "architecture-50"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "result": "pass",
+      "reason": "3 numbered ADRs found.",
+      "evidence": [
+        "docs/adr/0001-authorization-in-tools.md",
+        "docs/adr/0002-guards-always-on.md",
+        "docs/adr/0003-train-booking.md"
+      ]
+    },
+    {
+      "check_id": "k-threat-model",
+      "control_points": [
+        "threat-modeling-01"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "result": "review",
+      "reason": "Sections found: Assets, Trust boundaries, Threats.",
+      "evidence": [
+        "docs/security/threat-model.md"
+      ]
+    },
+    {
+      "check_id": "k-threat-rows",
+      "control_points": [
+        "threat-modeling-04"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "result": "review",
+      "reason": "15 of 15 threats name a mitigation or an accepted risk.",
+      "evidence": [
+        "docs/security/threat-model.md"
+      ]
+    },
+    {
+      "check_id": "k-assistant-denies-secrets",
+      "control_points": [
+        "ai-conduct-02"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "result": "pass",
+      "reason": "Read(./.env) and Read(./.env.*) are in permissions.deny.",
+      "evidence": [
+        ".claude/settings.json"
+      ]
+    },
+    {
+      "check_id": "k-assistant-tests-hook",
+      "control_points": [
+        "ai-conduct-03"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "result": "review",
+      "reason": "A Stop hook runs the tests.",
+      "evidence": [
+        ".claude/settings.json"
+      ]
+    },
+    {
+      "check_id": "k-assistant-rules-file",
+      "control_points": [
+        "ai-conduct-50"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "result": "pass",
+      "reason": "CLAUDE.md exists.",
+      "evidence": [
+        "CLAUDE.md"
+      ]
+    },
+    {
+      "check_id": "k-jira-start-gate",
+      "control_points": [
+        "backlog-01",
+        "testing-03"
+      ],
+      "source": "jira",
+      "evidence_class": "Verified",
+      "result": "no access",
+      "reason": "The source jira is not connected in this demo.",
+      "evidence": []
+    },
+    {
+      "check_id": "k-merge-gate",
+      "control_points": [
+        "ai-conduct-03",
+        "cicd-01",
+        "code-review-01",
+        "testing-01"
+      ],
+      "source": "github-api",
+      "evidence_class": "Verified",
+      "result": "no access",
+      "reason": "The source github-api is not connected in this demo.",
+      "evidence": []
+    },
+    {
+      "check_id": "k-ruleset-file",
+      "control_points": [
+        "cicd-01",
+        "code-review-01"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "result": "review",
+      "reason": "The file declares: 1 approving review, code-owner review, no force push, required check ci, no bypass.",
+      "evidence": [
+        "pdlc/tooling/github/ruleset-production-merge-gate.json"
+      ]
+    },
+    {
+      "check_id": "k-ci-workflow",
+      "control_points": [
+        "cicd-01",
+        "testing-01"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "result": "pass",
+      "reason": "Runs on pull requests, has a test job and an aggregate job.",
+      "evidence": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/node-ci.yml"
+      ]
+    },
+    {
+      "check_id": "k-ci-parity",
+      "control_points": [
+        "cicd-20"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "result": "review",
+      "reason": "Scripts run by CI: build, check, test.",
+      "evidence": [
+        "package.json",
+        ".github/workflows/audit.yml",
+        ".github/workflows/ci.yml",
+        ".github/workflows/node-ci.yml",
+        ".github/workflows/release.yml"
+      ]
+    },
+    {
+      "check_id": "k-tests-present",
+      "control_points": [
+        "testing-02"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "result": "review",
+      "reason": "4 test files. 6 negative cases in tests/adversarial-prompts.json.",
+      "evidence": [
+        "tests/guards.test.ts",
+        "tests/hooks.test.ts",
+        "tests/invariants.test.ts",
+        "tests/tools.test.ts",
+        "tests/adversarial-prompts.json"
+      ]
+    },
+    {
+      "check_id": "k-criteria-test-ids",
+      "control_points": [
+        "testing-21"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "result": "review",
+      "reason": "14 of 14 criteria and refusal cases name a test ID.",
+      "evidence": [
+        "docs/features/train-booking.md"
+      ]
+    },
+    {
+      "check_id": "k-pr-template",
+      "control_points": [
+        "code-review-03"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "result": "review",
+      "reason": "The template has 4 checklist items.",
+      "evidence": [
+        ".github/pull_request_template.md"
+      ]
+    },
+    {
+      "check_id": "k-release-record",
+      "control_points": [
+        "sign-off-03"
+      ],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "result": "pass",
+      "reason": "The workflow requires a version and writes a release record with the check results.",
+      "evidence": [
+        ".github/workflows/release.yml"
+      ]
+    },
+    {
+      "check_id": "k-release-signoff",
+      "control_points": [
+        "sign-off-01",
+        "sign-off-02"
+      ],
+      "source": "jira",
+      "evidence_class": "Verified",
+      "result": "no access",
+      "reason": "The source jira is not connected in this demo.",
+      "evidence": []
+    }
+  ],
+  "control_points": [
+    {
+      "id": "backlog-01",
+      "level": "MUST",
+      "phase": "plan",
+      "page": "pdlc/docs/plan/backlog.md",
+      "text": "Every story has acceptance criteria, recorded before implementation starts.",
+      "result": "no access",
+      "checks": [
+        "k-jira-start-gate"
+      ]
+    },
+    {
+      "id": "ai-conduct-02",
+      "level": "MUST",
+      "phase": "design",
+      "page": "pdlc/docs/design/ai-conduct.md",
+      "text": "The repository declares rules that keep secrets (credentials, private keys, `.env` files) out of the files the assistant can read.",
+      "result": "pass",
+      "checks": [
+        "k-assistant-denies-secrets"
+      ]
+    },
+    {
+      "id": "ai-conduct-03",
+      "level": "MUST",
+      "phase": "design",
+      "page": "pdlc/docs/design/ai-conduct.md",
+      "text": "Every AI-generated change is read as a diff, run through the team's tests and revised until it meets the standard of hand-written code. It merges only with one approval from someone other than the author.",
+      "result": "no access",
+      "checks": [
+        "k-assistant-tests-hook",
+        "k-merge-gate"
+      ]
+    },
+    {
+      "id": "architecture-02",
+      "level": "MUST",
+      "phase": "design",
+      "page": "pdlc/docs/design/architecture.md",
+      "text": "Each architecture change is recorded in an Architecture Decision Record (ADR) with Status, Context, Decision and Consequences.",
+      "result": "pass",
+      "checks": [
+        "k-adr-format"
+      ]
+    },
+    {
+      "id": "threat-modeling-01",
+      "level": "MUST",
+      "phase": "design",
+      "page": "pdlc/docs/design/threat-modeling.md",
+      "text": "Security requirements for a change are identified during design, recorded with the design, and updated as the design evolves.",
+      "result": "review",
+      "checks": [
+        "k-threat-model"
+      ]
+    },
+    {
+      "id": "threat-modeling-04",
+      "level": "MUST",
+      "phase": "design",
+      "page": "pdlc/docs/design/threat-modeling.md",
+      "text": "Each identified threat has a mitigation, or an acceptance with a recorded justification.",
+      "result": "review",
+      "checks": [
+        "k-threat-rows"
+      ]
+    },
+    {
+      "id": "architecture-20",
+      "level": "SHOULD",
+      "phase": "design",
+      "page": "pdlc/docs/design/architecture.md",
+      "text": "Each ADR is approved by someone other than its author before the decision is treated as accepted.",
+      "result": "no access",
+      "checks": [
+        "k-adr-review"
+      ]
+    },
+    {
+      "id": "ai-conduct-50",
+      "level": "COULD",
+      "phase": "design",
+      "page": "pdlc/docs/design/ai-conduct.md",
+      "text": "A `CLAUDE.md` file, or an equivalent, at the root of the repository states the project's purpose, conventions and sensitive areas.",
+      "result": "pass",
+      "checks": [
+        "k-assistant-rules-file"
+      ]
+    },
+    {
+      "id": "architecture-50",
+      "level": "COULD",
+      "phase": "design",
+      "page": "pdlc/docs/design/architecture.md",
+      "text": "ADRs are stored under `docs/adr/` in the repository they govern.",
+      "result": "pass",
+      "checks": [
+        "k-adr-location"
+      ]
+    },
+    {
+      "id": "code-review-01",
+      "level": "MUST",
+      "phase": "build",
+      "page": "pdlc/docs/build/code-review.md",
+      "text": "Every merge to a protected branch goes through a pull request with at least one approving review from someone other than the author. Required automated checks pass before it can merge, and direct commits to the branch are blocked.",
+      "result": "no access",
+      "checks": [
+        "k-merge-gate",
+        "k-ruleset-file"
+      ]
+    },
+    {
+      "id": "code-review-03",
+      "level": "MUST",
+      "phase": "build",
+      "page": "pdlc/docs/build/code-review.md",
+      "text": "Reviewers check each change against a checklist that fits its type. Riskier changes get a deeper review.",
+      "result": "review",
+      "checks": [
+        "k-pr-template"
+      ]
+    },
+    {
+      "id": "testing-01",
+      "level": "MUST",
+      "phase": "build",
+      "page": "pdlc/docs/build/testing.md",
+      "text": "For each story, the new and changed automated tests are reviewed in its pull request, and all automated tests pass before it merges.",
+      "result": "no access",
+      "checks": [
+        "k-merge-gate",
+        "k-ci-workflow"
+      ]
+    },
+    {
+      "id": "testing-02",
+      "level": "MUST",
+      "phase": "build",
+      "page": "pdlc/docs/build/testing.md",
+      "text": "Security features have functional tests, and the test suite includes a test for each vulnerability reported before.",
+      "result": "review",
+      "checks": [
+        "k-tests-present"
+      ]
+    },
+    {
+      "id": "testing-03",
+      "level": "MUST",
+      "phase": "build",
+      "page": "pdlc/docs/build/testing.md",
+      "text": "QA validates each story: the test that validates it is written by QA, not by the developer who implemented the story.",
+      "result": "no access",
+      "checks": [
+        "k-jira-start-gate"
+      ]
+    },
+    {
+      "id": "testing-21",
+      "level": "SHOULD",
+      "phase": "build",
+      "page": "pdlc/docs/build/testing.md",
+      "text": "Every test has a unique identifier, and its description and results are kept where any team member can reach them.",
+      "result": "review",
+      "checks": [
+        "k-criteria-test-ids"
+      ]
+    },
+    {
+      "id": "cicd-01",
+      "level": "MUST",
+      "phase": "deploy",
+      "page": "pdlc/docs/deploy/cicd.md",
+      "text": "Application builds run in an automated, repeatable pipeline, and its required checks block the merge when they fail.",
+      "result": "no access",
+      "checks": [
+        "k-merge-gate",
+        "k-ruleset-file",
+        "k-ci-workflow"
+      ]
+    },
+    {
+      "id": "sign-off-01",
+      "level": "MUST",
+      "phase": "deploy",
+      "page": "pdlc/docs/deploy/sign-off.md",
+      "text": "Every production release has a documented sign-off that records the approver, their role, the decision and the date.",
+      "result": "no access",
+      "checks": [
+        "k-release-signoff"
+      ]
+    },
+    {
+      "id": "sign-off-02",
+      "level": "MUST",
+      "phase": "deploy",
+      "page": "pdlc/docs/deploy/sign-off.md",
+      "text": "The release approver is not the sole author of the changes in the release.",
+      "result": "no access",
+      "checks": [
+        "k-release-signoff"
+      ]
+    },
+    {
+      "id": "sign-off-03",
+      "level": "MUST",
+      "phase": "deploy",
+      "page": "pdlc/docs/deploy/sign-off.md",
+      "text": "The release process defines quality gates and a documented sign-off, and assigns a version to the build.",
+      "result": "pass",
+      "checks": [
+        "k-release-record"
+      ]
+    },
+    {
+      "id": "cicd-20",
+      "level": "SHOULD",
+      "phase": "deploy",
+      "page": "pdlc/docs/deploy/cicd.md",
+      "text": "Contributors can reproduce the CI run locally.",
+      "result": "review",
+      "checks": [
+        "k-ci-parity"
+      ]
+    }
+  ]
+}

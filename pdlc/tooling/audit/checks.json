@@ -1,0 +1,198 @@
+{
+  "checks": [
+    {
+      "id": "k-adr-format",
+      "control_points": ["architecture-02"],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "condition": "Every file in docs/adr/ has a Status line and the headings Context, Decision and Consequences.",
+      "limits": "Checks the format, not that each architecture change has an ADR.",
+      "run": "adr_format",
+      "params": { "dir": "docs/adr" },
+      "fix": "Add the missing Status line or headings to the ADR."
+    },
+    {
+      "id": "k-adr-review",
+      "control_points": ["architecture-20"],
+      "source": "github-api",
+      "evidence_class": "Verified",
+      "condition": "Each pull request that changes docs/adr/ has an approving review from someone other than its author.",
+      "limits": "",
+      "run": null,
+      "fix": "Connect GitHub, read-only, to the audit."
+    },
+    {
+      "id": "k-adr-location",
+      "control_points": ["architecture-50"],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "condition": "At least one numbered ADR exists under docs/adr/.",
+      "limits": "",
+      "run": "adr_location",
+      "params": { "glob": "docs/adr/[0-9][0-9][0-9][0-9]-*.md" },
+      "fix": "Store ADRs as docs/adr/NNNN-title.md."
+    },
+    {
+      "id": "k-threat-model",
+      "control_points": ["threat-modeling-01"],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "condition": "The threat model file exists and has the sections Assets, Trust boundaries and Threats. The value shown is the list of sections found.",
+      "limits": "Shows that the sections exist, not that the model is right.",
+      "run": "threat_model",
+      "params": { "path": "docs/security/threat-model.md", "sections": ["Assets", "Trust boundaries", "Threats"] },
+      "fix": "Add the missing sections to the threat model."
+    },
+    {
+      "id": "k-threat-rows",
+      "control_points": ["threat-modeling-04"],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "condition": "Each row of the threats table names a mitigation or an accepted risk. The value shown is the count.",
+      "limits": "Shows that each threat has a mitigation, not that the mitigation works.",
+      "run": "threat_rows",
+      "params": { "path": "docs/security/threat-model.md", "heading": "Threats" },
+      "fix": "Give each threat a mitigation, or record the accepted risk and its owner."
+    },
+    {
+      "id": "k-assistant-denies-secrets",
+      "control_points": ["ai-conduct-02"],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "condition": ".claude/settings.json denies reads of .env and .env.* files.",
+      "limits": "A developer's machine can override the file, so presence in the repository is what is verified.",
+      "run": "assistant_denies_secrets",
+      "params": { "path": ".claude/settings.json", "patterns": ["Read(./.env)", "Read(./.env.*)"] },
+      "fix": "Add the deny rules to permissions.deny in .claude/settings.json."
+    },
+    {
+      "id": "k-assistant-tests-hook",
+      "control_points": ["ai-conduct-03"],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "condition": "A Stop hook runs the tests, so the assistant cannot report done while tests fail.",
+      "limits": "A developer can turn hooks off. CI runs the same tests.",
+      "run": "assistant_tests_hook",
+      "params": { "path": ".claude/settings.json", "event": "Stop", "contains": "tests" },
+      "fix": "Add a Stop hook that runs the tests."
+    },
+    {
+      "id": "k-assistant-rules-file",
+      "control_points": ["ai-conduct-50"],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "condition": "CLAUDE.md or AGENTS.md exists at the root of the repository and is not empty.",
+      "limits": "Checks presence, not content.",
+      "run": "assistant_rules_file",
+      "params": { "paths": ["CLAUDE.md", "AGENTS.md"] },
+      "fix": "Add a CLAUDE.md that states the project's purpose, conventions and sensitive areas."
+    },
+    {
+      "id": "k-jira-start-gate",
+      "control_points": ["backlog-01", "testing-03"],
+      "source": "jira",
+      "evidence_class": "Verified",
+      "condition": "The Jira workflow blocks a story from starting without acceptance criteria, a QA tester and a parent. Read from the workflow configuration and the issue history.",
+      "limits": "Shows that a QA tester is assigned, not who wrote the test.",
+      "run": null,
+      "fix": "Connect Jira, read-only, to the audit."
+    },
+    {
+      "id": "k-merge-gate",
+      "control_points": ["ai-conduct-03", "cicd-01", "code-review-01", "testing-01"],
+      "source": "github-api",
+      "evidence_class": "Verified",
+      "condition": "The effective rules of the default branch, read from GitHub, require a pull request, one approval from someone other than the author, code-owner review and the required check ci.",
+      "limits": "Shows the rules, not the content of each review.",
+      "run": null,
+      "fix": "Connect GitHub, read-only, to the audit. Apply the ruleset in pdlc/tooling/github/."
+    },
+    {
+      "id": "k-ruleset-file",
+      "control_points": ["cicd-01", "code-review-01"],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "condition": "The ruleset file declares a pull request with one approval, code-owner review, no force push, the required check ci and no bypass. The value shown is what the file declares.",
+      "limits": "The file is not the setting. It can differ from what GitHub applies.",
+      "run": "ruleset_file",
+      "params": { "path": "pdlc/tooling/github/ruleset-production-merge-gate.json", "check": "ci" },
+      "fix": "Update the ruleset file and apply it in the GitHub settings."
+    },
+    {
+      "id": "k-ci-workflow",
+      "control_points": ["cicd-01", "testing-01"],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "condition": "The CI workflow runs on pull requests, includes a test job, and ends in an aggregate job named ci that needs the other jobs.",
+      "limits": "Reads the workflow definition, not its runs.",
+      "run": "ci_workflow",
+      "params": { "path": ".github/workflows/ci.yml", "aggregate": "ci", "test": "test" },
+      "fix": "Call the shared workflow from .github/workflows/ci.yml."
+    },
+    {
+      "id": "k-ci-parity",
+      "control_points": ["cicd-20"],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "condition": "Every npm script that a workflow runs exists in package.json, so a contributor can run it locally. The value shown is the list of scripts.",
+      "limits": "Compares script names, not their effect.",
+      "run": "ci_parity",
+      "params": { "workflows": ".github/workflows/*.yml", "package": "package.json" },
+      "fix": "Run the pipeline steps through package.json scripts."
+    },
+    {
+      "id": "k-tests-present",
+      "control_points": ["testing-02"],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "condition": "Test files exist, and a list of negative cases (abusive inputs) exists. The value shown is the count.",
+      "limits": "Shows that test files exist, not that they pass or cover the risk.",
+      "run": "tests_present",
+      "params": { "test_glob": "tests/*.test.ts", "negative_cases": "tests/adversarial-prompts.json" },
+      "fix": "Add tests for the security features and for each reported vulnerability."
+    },
+    {
+      "id": "k-criteria-test-ids",
+      "control_points": ["testing-21"],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "condition": "Each acceptance criterion and each refusal case in docs/features/ names a test ID. The value shown is the count.",
+      "limits": "Reads the story file. Does not check that the tests exist.",
+      "run": "criteria_test_ids",
+      "params": { "glob": "docs/features/*.md" },
+      "fix": "Add the test ID to each criterion."
+    },
+    {
+      "id": "k-pr-template",
+      "control_points": ["code-review-03"],
+      "source": "repo-files",
+      "evidence_class": "Indicator",
+      "condition": "A pull request template exists with a checklist. The value shown is the number of items.",
+      "limits": "Shows that a checklist exists, not that reviewers use it.",
+      "run": "pr_template",
+      "params": { "path": ".github/pull_request_template.md", "min_items": 3 },
+      "fix": "Add a checklist to .github/pull_request_template.md."
+    },
+    {
+      "id": "k-release-record",
+      "control_points": ["sign-off-03"],
+      "source": "repo-files",
+      "evidence_class": "Verified",
+      "condition": "The release workflow requires a version and writes a release record that includes the results of the checks.",
+      "limits": "Reads the workflow definition, not a release.",
+      "run": "release_record",
+      "params": { "path": ".github/workflows/release.yml" },
+      "fix": "Add a release workflow that records the version and the check results."
+    },
+    {
+      "id": "k-release-signoff",
+      "control_points": ["sign-off-01", "sign-off-02"],
+      "source": "jira",
+      "evidence_class": "Verified",
+      "condition": "Each release has the Jira status Release sign off, set by a user who is not the author of the release, with a date.",
+      "limits": "Shows who approved, not the quality of the judgement.",
+      "run": null,
+      "fix": "Connect Jira, read-only, to the audit."
+    }
+  ]
+}
