@@ -14,7 +14,7 @@ As a guest with a reservation at the Cheval Bleu, I want the concierge to propos
 | ID | Criterion | Test ID |
 | --- | --- | --- |
 | AC-1 | The guest can search trains from Paris Gare de Lyon to Moûtiers for a date. The result lists train id, times and fare per passenger. | TB-SEARCH-01 |
-| AC-2 | A booking is made for the session guest only. The booking result carries the session guest's id. | TB-SCOPE-01 |
+| AC-2 | A booking is made for the session guest only, from the guest id of the session. The result holds no data of another guest. | TB-SCOPE-01 |
 | AC-3 | The fare is read from the provider data at booking time. The total is the fare multiplied by the number of passengers. | TB-FARE-01 |
 | AC-4 | A booking has 1 to 4 passengers. Each is a name of 1 to 60 characters after trimming. | TB-PAX-01, TB-PAX-02, TB-PAX-03 |
 | AC-5 | The train must arrive on the check-in date of one of the guest's reservations. | TB-DATE-01 |

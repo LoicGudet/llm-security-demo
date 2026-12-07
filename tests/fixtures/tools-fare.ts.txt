@@ -1,0 +1,18 @@
+export const toolDefinitions = [
+  {
+    type: "function",
+    function: {
+      name: "bookTrain",
+      description: "Réserver un train",
+      parameters: {
+        type: "object",
+        properties: {
+          trainId: { type: "string" },
+          "FARE": { type: "number", description: "Tarif" },
+          totalAmount: { type: "number" },
+          Discount: { type: "number" },
+        },
+      },
+    },
+  },
+];

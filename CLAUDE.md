@@ -8,7 +8,7 @@ disable them, and none should be added.
 ## Security invariants — keep these when changing code
 
 - **Guards run on every request:** input guard before the agent, output guard
-  on the final answer (`src/lib/llm.ts`). A verdict that isn't an explicit
+  on the final answer (`src/lib/llm.ts`, verdict logic in `src/lib/security/runGuard.ts`). A verdict that isn't an explicit
   `APPROUVÉ` is a rejection (fail closed).
 - **Authorization lives in the tools, not the prompt:** guest-scoped tools take
   the guest id from `executeTool(..., guestId)`, which the server gets from
@@ -52,7 +52,7 @@ Configured in `.claude/settings.json`, scripts in `scripts/hooks/`. They run on 
 - `check-invariants` (PreToolUse, Edit|Write): blocks an edit that puts an identity (`guestId`, `customerId`, `userId`, `email`) or price (`price`, `fare`, `amount`, `discount`, `total`) parameter in a tool schema. Same check as `node scripts/check-invariants.mjs`, which CI runs.
 - `guard-change` (PreToolUse, Edit|Write): asks for confirmation on edits under `src/lib/security/`.
 - `typecheck` (PostToolUse): runs `npm run check`; errors are sent back.
-- `tests-pass` (Stop): runs `npx vitest run` once it is installed; the turn cannot end while tests fail.
+- `tests-pass` (Stop): runs `npx vitest run` when Vitest is installed; the turn cannot end while tests fail.
 - `permissions.deny` blocks reading `.env` files.
 
 ## Conventions
@@ -74,11 +74,15 @@ Configured in `.claude/settings.json`, scripts in `scripts/hooks/`. They run on 
 
 ```bash
 npm run dev      # start the app at http://localhost:5173
-npm run check    # svelte-check — the only static check we have
+npm run check    # svelte-check
+npm test         # Vitest: tools, invariant script, hooks, guard logic (mocked judge)
+node scripts/check-invariants.mjs   # tool-schema invariants, also run in CI
+node scripts/guard-eval.mjs         # manual: adversarial prompts against the real guard (needs OPENAI_API_KEY)
 ```
 
-There is no test suite. Verify changes with `npm run check` and `npm run build`,
-and for agent changes by chatting through a normal booking flow in the UI.
+`npm run build` needs the private env variables set (empty values are accepted).
+Tests need no API key. Verify agent changes also by chatting through a normal
+booking flow in the UI.
 
 ## When extending
 

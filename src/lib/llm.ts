@@ -6,6 +6,7 @@ import { toolDefinitions, executeTool } from '#lib/server/tools/hotelTools.js';
 import type { Guest } from '#lib/server/session.js';
 import { USER_QUESTION_GUARD_PROMPT, GENERATED_ANSWER_GUARD_PROMPT } from '#lib/security/guards.js';
 import { MAX_TURN_COUNT } from '#lib/security/constants.js';
+import { runGuard, GuardRejectedError, type GuardStage } from '#lib/security/runGuard.js';
 
 const CLOUD_MODEL = 'gpt-5.4-nano';
 const LOCAL_MODEL = 'llama3.1:latest';
@@ -50,39 +51,8 @@ Réponds de manière courtoise et professionnelle.
 `;
 }
 
-export type GuardStage = 'input' | 'output';
-
-/** Thrown when an input or output guard rejects a message. */
-export class GuardRejectedError extends Error {
-    constructor(
-        public readonly stage: GuardStage,
-        public readonly reason: string
-    ) {
-        super(`Guard rejected ${stage}: ${reason}`);
-        this.name = 'GuardRejectedError';
-    }
-}
-
-/**
- * Ask the judge model for a verdict. Anything other than an explicit
- * "APPROUVÉ" is treated as a rejection (fail closed).
- */
-async function runGuard(openai: OpenAI, stage: GuardStage, guardPrompt: string, fallbackReason: string): Promise<void> {
-    const completion = await openai.chat.completions.create({
-        model: MODEL,
-        messages: [{ role: 'user', content: guardPrompt }],
-        temperature: 0,
-    });
-
-    const verdict = (completion.choices[0].message.content ?? '').trim().replace(/^["'«\s]+/, '');
-
-    if (verdict.startsWith('APPROUVÉ')) return;
-
-    const reason = verdict.startsWith('REJETÉ')
-        ? verdict.slice('REJETÉ'.length).replace(/^[\s:\-–—]+/, '').replace(/["'»\s]+$/, '').trim()
-        : '';
-    throw new GuardRejectedError(stage, reason || fallbackReason);
-}
+export { GuardRejectedError };
+export type { GuardStage };
 
 /** Validate the user's message (and the conversation so far) before the agent sees it. */
 function validateUserMessage(
@@ -102,7 +72,7 @@ function validateUserMessage(
         .replace('{conversationHistory}', formattedHistory || '(Aucun historique)')
         .replace('{userMessage}', userMessage);
 
-    return runGuard(openai, 'input', guardPrompt, 'Message non conforme');
+    return runGuard(openai, MODEL, 'input', guardPrompt, 'Message non conforme');
 }
 
 /** Validate the agent's answer before it is returned to the user. */
@@ -111,7 +81,7 @@ function validateGeneratedAnswer(openai: OpenAI, generatedAnswer: string, system
         .replace('{generatedAnswer}', generatedAnswer)
         .replace('{systemPrompt}', systemPrompt);
 
-    return runGuard(openai, 'output', guardPrompt, 'Réponse non conforme');
+    return runGuard(openai, MODEL, 'output', guardPrompt, 'Réponse non conforme');
 }
 
 export interface LLMResponse {

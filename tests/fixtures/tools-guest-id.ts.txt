@@ -1,0 +1,16 @@
+export const toolDefinitions = [
+  {
+    type: "function",
+    function: {
+      name: "bookTrain",
+      description: "Réserver un train",
+      parameters: {
+        type: "object",
+        properties: {
+          guestId: { type: "string", description: "Identifiant du client" },
+          trainId: { type: "string", description: "Identifiant du train" },
+        },
+      },
+    },
+  },
+];
