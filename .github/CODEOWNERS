@@ -1,0 +1,8 @@
+# Default owner for the whole repository.
+* @LoicGudet
+
+# These paths should belong to a security team. @LoicGudet owns them until
+# that team exists; replace the owner here when it does.
+/src/lib/security/ @LoicGudet
+/src/lib/server/tools/ @LoicGudet
+/docs/security/ @LoicGudet
