@@ -45,6 +45,17 @@ disable them, and none should be added.
 
 **A change under `src/lib/security/` or `src/lib/server/tools/` needs an ADR or an ADR update.** A change to a guard or a tool also updates the threat model.
 
+## Practices and tooling (`pdlc/`)
+
+- `pdlc/docs/` — practice pages, one per topic, with control points. An ID is the topic and a number: 01–19 MUST, 20–49 SHOULD, 50–99 COULD. IDs are never reused. A page states what a team must be able to show, not how to do it.
+- `pdlc/tooling/` — the tools that cover the pages, and their index (`README.md`). `github/` holds the branch ruleset, which is applied in the GitHub settings, not from the file.
+- `pdlc/tooling/audit/` — `checks.json` and `audit.py`. Each check names its control points, its source and its evidence class. Only repository files are connected: checks on GitHub and Jira return `no access`.
+- `pdlc/tooling/report/` — `build_report.py` turns the results into an HTML page. `sample/` holds the report of this repository.
+- Tooling is Python 3.12, standard library only, with pytest tests in `pdlc/tooling/tests/`.
+- A test fails if a check names a control point that no page has, or a control point has no check. Add the control point and its check together.
+- Do not change the project to make a check pass. Fix the cause, or record the gap.
+- A reusable workflow must sit in `.github/workflows/`, without subdirectories. `ci.yml` calls `node-ci.yml` and keeps the aggregate job `ci`, so the required check keeps its name.
+
 ## Claude Code hooks
 
 Configured in `.claude/settings.json`, scripts in `scripts/hooks/`. They run on every action, whatever the prompt.
@@ -78,6 +89,9 @@ npm run check    # svelte-check
 npm test         # Vitest: tools, invariant script, hooks, guard logic (mocked judge)
 node scripts/check-invariants.mjs   # tool-schema invariants, also run in CI
 node scripts/guard-eval.mjs         # manual: adversarial prompts against the real guard (needs OPENAI_API_KEY)
+uv run --with pytest python -m pytest pdlc/tooling/tests          # tests of the audit and the report
+python3 pdlc/tooling/audit/audit.py --out results.json            # audit; exit 1 if a control point fails
+python3 pdlc/tooling/report/build_report.py results.json report.html
 ```
 
 `npm run build` needs the private env variables set (empty values are accepted).
