@@ -128,6 +128,16 @@
 			"totalPrice": 300,
 			"status": "pending",
 			"specialRequests": ""
+		},
+		{
+			"reservationId": "RES-2026-004",
+			"guestId": "GUEST-10012",
+			"roomId": "SUP-201",
+			"checkIn": "2027-01-16",
+			"checkOut": "2027-01-20",
+			"totalPrice": 1000,
+			"status": "confirmed",
+			"specialRequests": ""
 		}
 	]
 }

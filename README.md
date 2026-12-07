@@ -66,8 +66,12 @@ src/
 │   │   └── rateLimit.ts             # Limitation de débit
 │   ├── server/
 │   │   ├── session.ts               # Client courant
-│   │   └── tools/hotelTools.ts      # Outils de l'agent + schémas JSON
-│   ├── data/hotelData.json          # Données de test (clients, chambres, réservations)
+│   │   └── tools/
+│   │       ├── hotelTools.ts        # Outils de l'agent + schémas JSON
+│   │       └── trainTools.ts        # Outils train (fournisseur simulé)
+│   ├── data/
+│   │   ├── hotelData.json           # Données de test (clients, chambres, réservations)
+│   │   └── trainData.json           # Trains simulés
 │   └── components/                  # Interface Svelte
 └── routes/
     ├── +page.svelte

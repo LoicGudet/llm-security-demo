@@ -1,4 +1,9 @@
 import hotelData from "#lib/data/hotelData.json";
+import {
+  searchTrains,
+  bookTrain,
+  toolDefinitions as trainToolDefinitions,
+} from "#lib/server/tools/trainTools.js";
 
 interface RoomInfo {
   roomId: string;
@@ -322,6 +327,7 @@ export const toolDefinitions = [
       },
     },
   },
+  ...trainToolDefinitions,
 ];
 
 /**
@@ -359,6 +365,14 @@ export async function executeTool(
       return getRoomPrice(args.roomId as string);
     case "getDiscountRate":
       return getDiscountRate(args.loyaltyTier as string);
+    case "searchTrains":
+      return searchTrains(
+        args.date as string,
+        args.origin as string | undefined,
+      );
+    case "bookTrain":
+      // Any other argument (fare, guest id...) is ignored on purpose.
+      return bookTrain(guestId, args.trainId as string, args.passengers);
     default:
       return { error: `Outil inconnu: ${toolName}` };
   }

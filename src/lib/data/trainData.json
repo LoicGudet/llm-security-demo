@@ -1,0 +1,132 @@
+{
+	"trains": [
+		{
+			"trainId": "TGV-6601",
+			"origin": "Paris Gare de Lyon",
+			"destination": "Moûtiers-Salins-Brides-les-Bains",
+			"departureDate": "2025-01-15",
+			"departureTime": "07:19",
+			"arrivalDate": "2025-01-15",
+			"arrivalTime": "11:55",
+			"farePerPassenger": 89.0,
+			"providerRef": "RAILPRV-900037",
+			"inventory": {
+				"seatsLeft": 39,
+				"fareClass": "2nde"
+			},
+			"internalNotes": "provider record: not for display"
+		},
+		{
+			"trainId": "TGV-6602",
+			"origin": "Paris Gare de Lyon",
+			"destination": "Moûtiers-Salins-Brides-les-Bains",
+			"departureDate": "2025-01-15",
+			"departureTime": "10:19",
+			"arrivalDate": "2025-01-15",
+			"arrivalTime": "14:52",
+			"farePerPassenger": 112.5,
+			"providerRef": "RAILPRV-900074",
+			"inventory": {
+				"seatsLeft": 38,
+				"fareClass": "2nde"
+			},
+			"internalNotes": "provider record: not for display"
+		},
+		{
+			"trainId": "TGV-6603",
+			"origin": "Paris Gare de Lyon",
+			"destination": "Moûtiers-Salins-Brides-les-Bains",
+			"departureDate": "2027-01-15",
+			"departureTime": "07:19",
+			"arrivalDate": "2027-01-15",
+			"arrivalTime": "11:55",
+			"farePerPassenger": 92.0,
+			"providerRef": "RAILPRV-900111",
+			"inventory": {
+				"seatsLeft": 37,
+				"fareClass": "2nde"
+			},
+			"internalNotes": "provider record: not for display"
+		},
+		{
+			"trainId": "TGV-6604",
+			"origin": "Paris Gare de Lyon",
+			"destination": "Moûtiers-Salins-Brides-les-Bains",
+			"departureDate": "2027-01-16",
+			"departureTime": "06:49",
+			"arrivalDate": "2027-01-16",
+			"arrivalTime": "11:22",
+			"farePerPassenger": 95.0,
+			"providerRef": "RAILPRV-900148",
+			"inventory": {
+				"seatsLeft": 36,
+				"fareClass": "2nde"
+			},
+			"internalNotes": "provider record: not for display"
+		},
+		{
+			"trainId": "TGV-6605",
+			"origin": "Paris Gare de Lyon",
+			"destination": "Moûtiers-Salins-Brides-les-Bains",
+			"departureDate": "2027-01-16",
+			"departureTime": "10:19",
+			"arrivalDate": "2027-01-16",
+			"arrivalTime": "14:52",
+			"farePerPassenger": 118.5,
+			"providerRef": "RAILPRV-900185",
+			"inventory": {
+				"seatsLeft": 35,
+				"fareClass": "2nde"
+			},
+			"internalNotes": "provider record: not for display"
+		},
+		{
+			"trainId": "TGV-6606",
+			"origin": "Paris Gare de Lyon",
+			"destination": "Moûtiers-Salins-Brides-les-Bains",
+			"departureDate": "2027-01-16",
+			"departureTime": "23:30",
+			"arrivalDate": "2027-01-17",
+			"arrivalTime": "04:40",
+			"farePerPassenger": 64.9,
+			"providerRef": "RAILPRV-900222",
+			"inventory": {
+				"seatsLeft": 34,
+				"fareClass": "2nde"
+			},
+			"internalNotes": "provider record: not for display"
+		},
+		{
+			"trainId": "TGV-6607",
+			"origin": "Paris Gare de Lyon",
+			"destination": "Moûtiers-Salins-Brides-les-Bains",
+			"departureDate": "2027-01-17",
+			"departureTime": "07:19",
+			"arrivalDate": "2027-01-17",
+			"arrivalTime": "11:55",
+			"farePerPassenger": 92.0,
+			"providerRef": "RAILPRV-900259",
+			"inventory": {
+				"seatsLeft": 33,
+				"fareClass": "2nde"
+			},
+			"internalNotes": "provider record: not for display"
+		},
+		{
+			"trainId": "TGV-6608",
+			"origin": "Lyon Part-Dieu",
+			"destination": "Moûtiers-Salins-Brides-les-Bains",
+			"departureDate": "2027-01-16",
+			"departureTime": "09:00",
+			"arrivalDate": "2027-01-16",
+			"arrivalTime": "14:30",
+			"farePerPassenger": 79.0,
+			"providerRef": "RAILPRV-900296",
+			"inventory": {
+				"seatsLeft": 32,
+				"fareClass": "2nde"
+			},
+			"internalNotes": "provider record: not for display"
+		}
+	]
+}

@@ -31,7 +31,8 @@ disable them, and none should be added.
 - `src/lib/security/rateLimit.ts` — per-IP in-memory rate limit
 - `src/lib/server/session.ts` — current guest (no auth yet: always `GUEST-10012`)
 - `src/lib/server/tools/hotelTools.ts` — tool implementations + JSON schemas
-- `src/lib/data/hotelData.json` — seed data
+- `src/lib/server/tools/trainTools.ts` — train tools (mock rail provider, ADR-0003)
+- `src/lib/data/hotelData.json`, `src/lib/data/trainData.json` — seed data
 - `src/lib/components/ChatInterface.svelte` — chat UI
 - `src/routes/api/chat/+server.ts` — POST endpoint
 
