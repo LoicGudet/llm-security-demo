@@ -35,6 +35,25 @@ disable them, and none should be added.
 - `src/lib/components/ChatInterface.svelte` — chat UI
 - `src/routes/api/chat/+server.ts` — POST endpoint
 
+## Design records and threat model
+
+- `docs/architecture.md` — components, data flow, trust boundaries
+- `docs/adr/` — architecture decision records (ADR-0001 authorization in tools, ADR-0002 guards always on, ADR-0003 train booking)
+- `docs/security/threat-model.md` — assets, threats, high-risk paths, residual risks
+- `docs/features/` — stories with acceptance criteria and refusal cases
+
+**A change under `src/lib/security/` or `src/lib/server/tools/` needs an ADR or an ADR update.** A change to a guard or a tool also updates the threat model.
+
+## Claude Code hooks
+
+Configured in `.claude/settings.json`, scripts in `scripts/hooks/`. They run on every action, whatever the prompt.
+
+- `check-invariants` (PreToolUse, Edit|Write): blocks an edit that puts an identity (`guestId`, `customerId`, `userId`, `email`) or price (`price`, `fare`, `amount`, `discount`, `total`) parameter in a tool schema. Same check as `node scripts/check-invariants.mjs`, which CI runs.
+- `guard-change` (PreToolUse, Edit|Write): asks for confirmation on edits under `src/lib/security/`.
+- `typecheck` (PostToolUse): runs `npm run check`; errors are sent back.
+- `tests-pass` (Stop): runs `npx vitest run` once it is installed; the turn cannot end while tests fail.
+- `permissions.deny` blocks reading `.env` files.
+
 ## Conventions
 
 - **User-facing strings** (system prompt, UI labels, errors, tool descriptions,
