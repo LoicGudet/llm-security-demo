@@ -1,0 +1,90 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to record (for example 1.2.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  OPENAI_API_KEY: ""
+  RATE_LIMIT_MAX_REQUESTS: ""
+  RATE_LIMIT_WINDOW_MS: ""
+  LANGFUSE_SECRET_KEY: ""
+  LANGFUSE_PUBLIC_KEY: ""
+  LANGFUSE_BASE_URL: ""
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: node scripts/check-invariants.mjs
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  record:
+    if: always()
+    needs: [check, build, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the release record
+        env:
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
+            echo "Invalid version: $VERSION"
+            exit 1
+          fi
+          # Known residual risks section of the threat model, up to the next heading.
+          risks=$(awk '/^## Known residual risks/{f=1; next} /^## /{f=0} f' docs/security/threat-model.md)
+          jq -n \
+            --arg version "$VERSION" \
+            --arg commit "$COMMIT" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg run "$RUN_URL" \
+            --argjson needs "$NEEDS" \
+            --arg risks "$risks" \
+            '{version: $version, commit: $commit, date: $date, workflowRun: $run,
+              results: ($needs | map_values(.result)),
+              knownResidualRisks: $risks}' > release-record.json
+          cat release-record.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-record
+          path: release-record.json

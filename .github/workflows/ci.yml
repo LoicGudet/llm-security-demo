@@ -1,0 +1,109 @@
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # Private variables are declared in src/env.ts and must exist at build time; empty is accepted.
+  OPENAI_API_KEY: ""
+  RATE_LIMIT_MAX_REQUESTS: ""
+  RATE_LIMIT_WINDOW_MS: ""
+  LANGFUSE_SECRET_KEY: ""
+  LANGFUSE_PUBLIC_KEY: ""
+  LANGFUSE_BASE_URL: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  invariants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-invariants.mjs
+
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the pull request title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! printf '%s' "$PR_TITLE" | grep -Eq '^(feature|bug|maintenance): CB-[0-9]+: .+'; then
+            echo "Title must match: feature|bug|maintenance: CB-<n>: <title>"
+            echo "Got: $PR_TITLE"
+            exit 1
+          fi
+
+  adr-on-significant-path:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require an ADR change for significant paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HAS_NO_ADR_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'no-adr') }}
+        run: |
+          files=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          if ! printf '%s\n' "$files" | grep -Eq '^(src/lib/security/|src/lib/server/tools/)'; then
+            echo "No significant path changed."
+            exit 0
+          fi
+          if printf '%s\n' "$files" | grep -q '^docs/adr/'; then
+            echo "Significant path changed and docs/adr/ updated."
+            exit 0
+          fi
+          if [ "$HAS_NO_ADR_LABEL" = "true" ]; then
+            echo "Significant path changed without an ADR; label no-adr is set."
+            exit 0
+          fi
+          echo "A change under src/lib/security/ or src/lib/server/tools/ needs an ADR or an ADR update (docs/adr/)."
+          echo "If none applies, add the label no-adr and explain why in the pull request."
+          exit 1
+
+  ci:
+    if: always()
+    needs: [build, test, invariants, pr-title, adr-on-significant-path]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate result
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          # pr-title and adr-on-significant-path are skipped on push: skipped counts as success.
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
