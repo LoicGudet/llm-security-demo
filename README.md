@@ -34,7 +34,7 @@ Un garde qui ne répond pas explicitement `APPROUVÉ` est considéré comme un r
 
 ```bash
 npm install
-cp .env.sample .env
+cp sample.env .env
 # renseigner OPENAI_API_KEY (les clés Langfuse sont optionnelles)
 npm run dev
 ```
