@@ -17,7 +17,7 @@
       "source": "github-api",
       "evidence_class": "Verified",
       "condition": "Each pull request that changes docs/adr/ has an approving review from someone other than its author.",
-      "how": "Lists the commits on the default branch that changed docs/adr/, finds the pull request of each, and reads its reviews. A commit with no pull request, or a pull request with no approval from someone other than its author, fails. With no such commit yet, the result is n/a. It reads the GitHub API and needs a read-only token.",
+      "how": "Lists the commits of the audited branch that changed docs/adr/ (the branch of the workflow run, else the default branch), finds the pull request of each, and reads its reviews. A commit with no pull request, or a pull request with no approval from someone other than its author, fails. With no such commit, the result is n/a. It reads the GitHub API and needs a read-only token.",
       "run": "adr_review",
       "params": { "dir": "docs/adr" },
       "fix": "Merge changes to docs/adr/ through a pull request that someone other than the author approves. If the audit has no GitHub access, give it a read-only token (GITHUB_TOKEN)."

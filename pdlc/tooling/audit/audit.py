@@ -13,7 +13,7 @@ list of values measured (`measured`) or `n/a`.
 
 Usage, from the root of the repository:
     python3 pdlc/tooling/audit/audit.py [--out results.json] [--date YYYY-MM-DD]
-    GITHUB_TOKEN=$(gh auth token) python3 pdlc/tooling/audit/audit.py   # with GitHub connected
+    GITHUB_TOKEN=$(gh auth token) python3 pdlc/tooling/audit/audit.py [--branch NAME]   # with GitHub connected
 
 Exit code: 0 when no control point fails, 1 when one fails, 2 when the checks and the
 practice pages do not match.
@@ -31,6 +31,7 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -311,8 +312,8 @@ class ApiError(Exception):
 class GitHubApi:
     """Read-only client. Only GET requests are made."""
 
-    def __init__(self, token: str, repo: str, base: str = "https://api.github.com"):
-        self.token, self.repo, self.base = token, repo, base
+    def __init__(self, token: str, repo: str, branch: str | None = None, base: str = "https://api.github.com"):
+        self.token, self.repo, self.branch, self.base = token, repo, branch, base
         self._default_branch: str | None = None
 
     def get(self, path: str):
@@ -339,6 +340,12 @@ class GitHubApi:
         return self._default_branch
 
 
+    @property
+    def audited_branch(self) -> str:
+        """The branch whose history is audited: the one asked for, else the default branch."""
+        return self.branch or self.default_branch()
+
+
 def repo_from_remote(root: Path) -> str | None:
     try:
         out = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True, check=True)
@@ -348,10 +355,12 @@ def repo_from_remote(root: Path) -> str | None:
     return m.group(1) if m else None
 
 
-def api_from_env(root: Path, env: dict) -> GitHubApi | None:
+def api_from_env(root: Path, env: dict, branch: str | None = None) -> GitHubApi | None:
+    """`branch` defaults to the branch of the workflow run (the head of a pull request, else the pushed branch)."""
     token = env.get("GITHUB_TOKEN")
     repo = env.get("GITHUB_REPOSITORY") or repo_from_remote(root)
-    return GitHubApi(token, repo) if token and repo else None
+    branch = branch or env.get("GITHUB_HEAD_REF") or env.get("GITHUB_REF_NAME") or None
+    return GitHubApi(token, repo, branch) if token and repo else None
 
 
 def merge_gate(api, p: dict):
@@ -384,15 +393,15 @@ def merge_gate(api, p: dict):
 
 
 def adr_review(api, p: dict):
-    branch = api.default_branch()
-    commits = api.get(f"/repos/{api.repo}/commits?sha={branch}&path={p['dir']}&per_page=30")
+    branch = api.audited_branch
+    commits = api.get(f"/repos/{api.repo}/commits?sha={quote(branch, safe='/')}&path={p['dir']}&per_page=30")
     if not commits:
         return "n/a", f"No commit on {branch} has changed {p['dir']}/ yet, so there is no review to read.", []
     problems, reviewed = [], set()
     for commit_ in commits:
         pulls = api.get(f"/repos/{api.repo}/commits/{commit_['sha']}/pulls")
         if not pulls:
-            problems.append(f"{commit_['sha'][:7]} reached {branch} without a pull request")
+            problems.append(f"{commit_['sha'][:7]} has no pull request")
         for pull in pulls:
             if pull["number"] in reviewed:
                 continue
@@ -502,6 +511,7 @@ def run(root: Path, date: str | None = None, api=None) -> dict:
             "date": date or datetime.date.today().isoformat(),
             "subject": root.name,
             "commit": commit(root),
+            **({"branch": api.audited_branch} if api is not None else {}),
             "sources": {s: ("connected" if connected(s, api) else "not connected") for s in sorted({c["source"] for c in checks})},
         },
         "checks": results,
@@ -526,10 +536,11 @@ def main(argv: list[str] | None = None, env: dict | None = None) -> int:
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--out", type=Path, default=Path("results.json"))
     parser.add_argument("--date")
+    parser.add_argument("--branch", help="Branch whose history the GitHub checks read (default: the branch of the workflow run, else the default branch).")
     args = parser.parse_args(argv)
     try:
         root = args.root.resolve()
-        report = run(root, args.date, api_from_env(root, os.environ if env is None else env))
+        report = run(root, args.date, api_from_env(root, os.environ if env is None else env, args.branch))
     except ValueError as err:
         print(f"Checks and practice pages do not match: {err}", file=sys.stderr)
         return 2

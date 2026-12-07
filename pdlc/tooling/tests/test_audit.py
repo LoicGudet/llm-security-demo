@@ -265,6 +265,8 @@ class FakeApi:
     def __init__(self, answers: dict):
         self.answers = answers
 
+    audited_branch = "main"
+
     def default_branch(self) -> str:
         return "main"
 
@@ -327,7 +329,7 @@ def test_adr_review_needs_an_approval_from_someone_else():
 
 def test_adr_review_fails_for_a_commit_without_a_pull_request():
     result, reason, _ = audit.adr_review(adr_api([], pulls=[]), {"dir": "docs/adr"})
-    assert result == "fail" and "abcdef1 reached main without a pull request" in reason
+    assert result == "fail" and "abcdef1 has no pull request" in reason
 
 
 def test_github_check_without_a_token_is_na_and_a_refused_read_is_na(tmp_path):
@@ -346,6 +348,20 @@ def test_indicators_still_run_when_a_verified_github_check_fails(tmp_path):
     results = [audit.run_check(tmp_path, c, FakeApi({RULES_PATH: []})) for c in (verified, indicator)]
     assert [r["result"] for r in results] == ["fail", "measured"]
     assert audit.roll_up(results) == "fail"
+
+
+def test_adr_review_reads_the_audited_branch():
+    api = FakeApi({"/repos/owner/name/commits?sha=demo/feature&path=docs/adr&per_page=30": []})
+    api.audited_branch = "demo/feature"
+    result, reason, _ = audit.adr_review(api, {"dir": "docs/adr"})
+    assert result == "n/a" and "No commit on demo/feature" in reason
+
+
+def test_audited_branch_comes_from_the_option_then_the_workflow_run(tmp_path):
+    env = {"GITHUB_TOKEN": "t", "GITHUB_REPOSITORY": "o/r", "GITHUB_HEAD_REF": "topic", "GITHUB_REF_NAME": "12/merge"}
+    assert audit.api_from_env(tmp_path, env).audited_branch == "topic"
+    assert audit.api_from_env(tmp_path, env, "chosen").audited_branch == "chosen"
+    assert audit.api_from_env(tmp_path, {**env, "GITHUB_HEAD_REF": ""}).audited_branch == "12/merge"
 
 
 def test_api_from_env_needs_a_token_and_a_repository(tmp_path):

@@ -2,7 +2,8 @@
   "run": {
     "date": "2026-12-07",
     "subject": "llm-security-demo",
-    "commit": "53ba3ec",
+    "commit": "0740a6d",
+    "branch": "demo/practices-train-booking",
     "sources": {
       "github-api": "connected",
       "jira": "not connected",
@@ -32,8 +33,8 @@
       ],
       "source": "github-api",
       "evidence_class": "Verified",
-      "result": "n/a",
-      "reason": "No commit on main has changed docs/adr/ yet, so there is no review to read.",
+      "result": "fail",
+      "reason": "aa78292 has no pull request; 6d9a904 has no pull request.",
       "evidence": []
     },
     {
@@ -357,7 +358,7 @@
       "phase": "design",
       "page": "pdlc/docs/design/architecture.md",
       "text": "Each ADR is approved by someone other than its author before the decision is treated as accepted.",
-      "result": "n/a",
+      "result": "fail",
       "checks": [
         "k-adr-review"
       ]
