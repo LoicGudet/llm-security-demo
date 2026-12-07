@@ -114,15 +114,17 @@ uv run --with pytest python -m pytest pdlc/tooling/tests
 
 Python 3.12 and the standard library only. The `audit` workflow runs the same steps in GitHub Actions. `build_report.py` takes `--link-base URL` (links to files point to the URL instead of being relative) and `--summary FILE` (the summary table in Markdown).
 
-- A check reads one source and has an evidence class. A control point passes when its Verified and Attested checks pass; Indicator checks show a value and never decide.
-- Results are `pass`, `fail`, `review` (an Indicator), `not measurable` and `no access`. The last two are gaps in the audit, not findings about the team.
+- A check reads one source and has an evidence class. Each check has a condition, a description of how it works, and how to fix it, in [`audit/checks.json`](audit/checks.json).
+- Verified and Attested checks give `pass`, `fail` or `n/a`. A control point passes when all of them pass; the worst result wins.
+- Indicator checks give the list of values measured, or `n/a`. They never decide: a control point that has only Indicators shows its values.
+- `n/a` means not available: the source is not connected, the data is missing, or it is outside what the sources can show. It is a gap in the audit, not a finding about the team. The report gives the reason and how to fix it.
 - A test fails if a check names a control point that no page has, or if a control point has no check.
 
-`report/sample/report.html` is the report of this repository. It is a single HTML file with no script: download it and open it in a browser. Its links point to the files on the branch `demo/practices-train-booking`.
+`report/sample/report.html` is the report of this repository. It is a single HTML file: download it and open it in a browser. The Explain button of a control point opens the checks behind it: condition, how the check works, result, evidence and how to fix. Its links point to the files on the branch `demo/practices-train-booking`.
 
 ## Limits of the demo
 
-- Only repository files are connected. The checks on GitHub (effective rules, approvals) and on Jira return `no access`. A connected audit would read them through their APIs.
+- Only repository files are connected. The checks on GitHub (effective rules, approvals) and on Jira return `n/a`. A connected audit would read them through their APIs.
 - The ruleset file documents the setting. The Indicator `k-ruleset-file` reads the file, and the Verified `k-merge-gate` needs GitHub.
 - The sample report is generated from the working tree on top of the commit it names.
 

@@ -4,8 +4,11 @@ Reads the control points from the practice pages in pdlc/docs, runs the checks o
 checks.json, and writes one result per check and per control point.
 
 A check reads one source. Only `repo-files` is connected in this demo. A check on a
-source that is not connected returns `no access`: a gap in the audit, not a finding
-about the team.
+source that is not connected returns `n/a`: a gap in the audit, not a finding about the
+team.
+
+Results: Verified and Attested checks give `pass`, `fail` or `n/a`. Indicator checks give the
+list of values measured (`measured`) or `n/a`.
 
 Usage, from the root of the repository:
     python3 pdlc/tooling/audit/audit.py [--out results.json] [--date YYYY-MM-DD]
@@ -118,22 +121,22 @@ def adr_location(root: Path, p: dict):
 def threat_model(root: Path, p: dict):
     text = read_text(root, p["path"])
     if text is None:
-        return "review", f"{p['path']} not found.", []
-    found = [s for s in p["sections"] if re.search(rf"(?m)^## {re.escape(s)}\s*$", text)]
-    missing = [s for s in p["sections"] if s not in found]
-    reason = f"Sections found: {', '.join(found) or 'none'}."
-    if missing:
-        reason += f" Missing: {', '.join(missing)}."
-    return "review", reason, [p["path"]]
+        return "n/a", f"{p['path']} not found.", []
+    values = []
+    for section in p["sections"]:
+        found = re.search(rf"(?m)^## {re.escape(section)}\s*$", text)
+        values.append(f"{section}: {'found' if found else 'missing'}")
+    return "measured", values, [p["path"]]
 
 
 def threat_rows(root: Path, p: dict):
     text = read_text(root, p["path"])
     if text is None:
-        return "review", f"{p['path']} not found.", []
+        return "n/a", f"{p['path']} not found.", []
     rows = table_rows(text, p["heading"])
     named = [r for r in rows if len(r) > 1 and r[1]]
-    return "review", f"{len(named)} of {len(rows)} threats name a mitigation or an accepted risk.", [p["path"]]
+    values = [f"Threats in the table: {len(rows)}", f"Naming a mitigation or an accepted risk: {len(named)}"]
+    return "measured", values, [p["path"]]
 
 
 def assistant_denies_secrets(root: Path, p: dict):
@@ -150,16 +153,14 @@ def assistant_denies_secrets(root: Path, p: dict):
 def assistant_tests_hook(root: Path, p: dict):
     settings = read_json(root, p["path"])
     if settings is None:
-        return "review", f"{p['path']} not found or not valid JSON.", []
+        return "n/a", f"{p['path']} not found or not valid JSON.", []
     commands = [
         h.get("command", "")
         for group in settings.get("hooks", {}).get(p["event"], [])
         for h in group.get("hooks", [])
     ]
-    hit = [c for c in commands if p["contains"] in c]
-    if hit:
-        return "review", f"A {p['event']} hook runs the tests.", [p["path"]]
-    return "review", f"No {p['event']} hook runs the tests.", [p["path"]]
+    hit = any(p["contains"] in c for c in commands)
+    return "measured", [f"{p['event']} hook that runs the tests: {'yes' if hit else 'no'}"], [p["path"]]
 
 
 def assistant_rules_file(root: Path, p: dict):
@@ -173,23 +174,19 @@ def assistant_rules_file(root: Path, p: dict):
 def ruleset_file(root: Path, p: dict):
     ruleset = read_json(root, p["path"])
     if ruleset is None:
-        return "review", f"{p['path']} not found or not valid JSON.", []
+        return "n/a", f"{p['path']} not found or not valid JSON.", []
     rules = {r.get("type"): r.get("parameters", {}) for r in ruleset.get("rules", [])}
     pull = rules.get("pull_request", {})
     contexts = [c.get("context") for c in rules.get("required_status_checks", {}).get("required_status_checks", [])]
-    declared = {
-        f"{pull.get('required_approving_review_count', 0)} approving review": pull.get("required_approving_review_count", 0) >= 1,
-        "code-owner review": bool(pull.get("require_code_owner_review")),
-        "no force push": "non_fast_forward" in rules,
-        f"required check {p['check']}": p["check"] in contexts,
-        "no bypass": ruleset.get("bypass_actors") == [],
-    }
-    yes = [k for k, v in declared.items() if v]
-    no = [k for k, v in declared.items() if not v]
-    reason = f"The file declares: {', '.join(yes) or 'nothing'}."
-    if no:
-        reason += f" Not declared: {', '.join(no)}."
-    return "review", reason, [p["path"]]
+    yes_no = lambda flag: "yes" if flag else "no"
+    values = [
+        f"Approving reviews required: {pull.get('required_approving_review_count', 0)}",
+        f"Code-owner review required: {yes_no(pull.get('require_code_owner_review'))}",
+        f"Force push blocked: {yes_no('non_fast_forward' in rules)}",
+        f"Required check {p['check']}: {yes_no(p['check'] in contexts)}",
+        f"Bypass actors: {'none' if ruleset.get('bypass_actors') == [] else 'some or not declared'}",
+    ]
+    return "measured", values, [p["path"]]
 
 
 def ci_workflow(root: Path, p: dict):
@@ -219,7 +216,7 @@ def ci_workflow(root: Path, p: dict):
 def ci_parity(root: Path, p: dict):
     package = read_json(root, p["package"])
     if package is None:
-        return "review", f"{p['package']} not found or not valid JSON.", []
+        return "n/a", f"{p['package']} not found or not valid JSON.", []
     scripts = set(package.get("scripts", {}))
     used: set[str] = set()
     evidence = [p["package"]]
@@ -230,10 +227,8 @@ def ci_parity(root: Path, p: dict):
             if m and m.group(1) not in {"ci", "install", "i"}:
                 used.add(m.group(1))
     missing = sorted(used - scripts)
-    reason = f"Scripts run by CI: {', '.join(sorted(used)) or 'none'}."
-    if missing:
-        reason += f" Not in {p['package']}: {', '.join(missing)}."
-    return "review", reason, evidence
+    values = [f"Scripts run by CI: {', '.join(sorted(used)) or 'none'}", f"Not in {p['package']}: {', '.join(missing) or 'none'}"]
+    return "measured", values, evidence
 
 
 def tests_present(root: Path, p: dict):
@@ -245,10 +240,10 @@ def tests_present(root: Path, p: dict):
             cases = len(json.loads(negative))
         except (json.JSONDecodeError, TypeError):
             cases = None
-    reason = f"{len(tests)} test files."
-    reason += f" {cases} negative cases in {p['negative_cases']}." if cases is not None else f" No list of negative cases at {p['negative_cases']}."
+    values = [f"Test files: {len(tests)}"]
+    values.append(f"Negative cases: {cases}" if cases is not None else f"Negative cases: no list at {p['negative_cases']}")
     evidence = [str(t.relative_to(root)) for t in tests] + ([p["negative_cases"]] if negative is not None else [])
-    return "review", reason, evidence
+    return "measured", values, evidence
 
 
 def criteria_test_ids(root: Path, p: dict):
@@ -262,16 +257,15 @@ def criteria_test_ids(root: Path, p: dict):
                 total += 1
                 if cells[-1] and cells[-1] != "—":
                     named += 1
-    return "review", f"{named} of {total} criteria and refusal cases name a test ID.", evidence
+    return "measured", [f"Criteria and refusal cases: {total}", f"Naming a test ID: {named}"], evidence
 
 
 def pr_template(root: Path, p: dict):
     text = read_text(root, p["path"])
     if text is None:
-        return "review", f"{p['path']} not found.", []
+        return "n/a", f"{p['path']} not found.", []
     items = len(re.findall(r"(?m)^- \[ \]", text))
-    suffix = "" if items >= p["min_items"] else f" (fewer than {p['min_items']})"
-    return "review", f"The template has {items} checklist items{suffix}.", [p["path"]]
+    return "measured", [f"Checklist items: {items} (expected at least {p['min_items']})"], [p["path"]]
 
 
 def release_record(root: Path, p: dict):
@@ -344,20 +338,26 @@ def run_check(root: Path, check: dict) -> dict:
         "evidence_class": check["evidence_class"],
     }
     if check["source"] not in CONNECTED:
-        result.update(result="no access", reason=f"The source {check['source']} is not connected in this demo.", evidence=[])
+        result.update(result="n/a", reason=f"The source {check['source']} is not connected in this demo.", evidence=[])
         return result
-    outcome, reason, evidence = RUNNERS[check["run"]](root, check.get("params", {}))
-    result.update(result=outcome, reason=reason, evidence=evidence)
+    outcome, detail, evidence = RUNNERS[check["run"]](root, check.get("params", {}))
+    if outcome == "measured":
+        result.update(result=outcome, values=detail, evidence=evidence)
+    else:
+        result.update(result=outcome, reason=detail, evidence=evidence)
     return result
 
 
 def roll_up(results: list[dict]) -> str:
-    """Worst wins. Indicator checks do not enter the roll-up; alone they give `review`."""
+    """Verified and Attested checks give pass, fail or n/a, and the worst wins. Indicator checks do not
+    enter the roll-up: a control point that has only Indicators is `measured`, or `n/a` if none could be read."""
     verified = [r["result"] for r in results if r["evidence_class"] in VERIFIED_CLASSES]
-    for value in ("fail", "no access", "not measurable"):
+    for value in ("fail", "n/a"):
         if value in verified:
             return value
-    return "pass" if verified else "review"
+    if verified:
+        return "pass"
+    return "measured" if any(r["result"] == "measured" for r in results) else "n/a"
 
 
 def run(root: Path, date: str | None = None) -> dict:

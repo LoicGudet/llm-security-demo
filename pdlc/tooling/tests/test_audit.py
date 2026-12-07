@@ -24,12 +24,14 @@ def res(result: str, cls: str = "Verified") -> dict:
     "results, expected",
     [
         ([res("pass"), res("fail")], "fail"),
-        ([res("pass"), res("no access"), res("not measurable")], "no access"),
-        ([res("pass"), res("not measurable")], "not measurable"),
+        ([res("pass"), res("n/a")], "n/a"),
+        ([res("fail"), res("n/a")], "fail"),
         ([res("pass"), res("pass", "Attested")], "pass"),
-        ([res("review", "Indicator")], "review"),
-        ([res("pass"), res("review", "Indicator")], "pass"),
-        ([res("no access"), res("review", "Indicator")], "no access"),
+        ([res("measured", "Indicator")], "measured"),
+        ([res("n/a", "Indicator")], "n/a"),
+        ([res("n/a", "Indicator"), res("measured", "Indicator")], "measured"),
+        ([res("pass"), res("measured", "Indicator")], "pass"),
+        ([res("n/a"), res("measured", "Indicator")], "n/a"),
     ],
 )
 def test_roll_up_worst_wins_and_indicators_do_not_count(results, expected):
@@ -65,10 +67,10 @@ def test_validate_reports_unknown_unrunnable_and_uncovered():
     assert "control point a-02 has no check" in errors
 
 
-def test_check_on_unconnected_source_is_no_access(tmp_path):
+def test_check_on_unconnected_source_is_na(tmp_path):
     check = {"id": "k-x", "control_points": ["a-01"], "source": "jira", "evidence_class": "Verified", "run": None}
     result = audit.run_check(tmp_path, check)
-    assert result["result"] == "no access"
+    assert result["result"] == "n/a"
     assert "jira" in result["reason"]
 
 
@@ -102,10 +104,17 @@ def test_threat_model_and_rows(tmp_path):
         "| A | Guard | code |", "| B |  | code |", "",
         "## Known residual risks",
     ]))
-    _, reason, _ = audit.threat_model(tmp_path, {"path": "tm.md", "sections": ["Assets", "Threats", "Trust boundaries"]})
-    assert "Sections found: Assets, Threats." in reason and "Missing: Trust boundaries." in reason
-    _, reason, _ = audit.threat_rows(tmp_path, {"path": "tm.md", "heading": "Threats"})
-    assert reason.startswith("1 of 2 threats")
+    result, values, _ = audit.threat_model(tmp_path, {"path": "tm.md", "sections": ["Assets", "Threats", "Trust boundaries"]})
+    assert result == "measured"
+    assert values == ["Assets: found", "Threats: found", "Trust boundaries: missing"]
+    result, values, _ = audit.threat_rows(tmp_path, {"path": "tm.md", "heading": "Threats"})
+    assert result == "measured"
+    assert values == ["Threats in the table: 2", "Naming a mitigation or an accepted risk: 1"]
+
+
+def test_indicator_is_na_when_its_file_is_missing(tmp_path):
+    result, reason, _ = audit.threat_model(tmp_path, {"path": "tm.md", "sections": []})
+    assert (result, reason) == ("n/a", "tm.md not found.")
 
 
 def test_assistant_denies_secrets(tmp_path):
@@ -121,9 +130,9 @@ def test_assistant_tests_hook(tmp_path):
     p = {"path": ".claude/settings.json", "event": "Stop", "contains": "tests"}
     settings = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "node scripts/hooks/tests-pass.mjs"}]}]}}
     write(tmp_path, p["path"], json.dumps(settings))
-    assert audit.assistant_tests_hook(tmp_path, p)[1] == "A Stop hook runs the tests."
+    assert audit.assistant_tests_hook(tmp_path, p)[1] == ["Stop hook that runs the tests: yes"]
     write(tmp_path, p["path"], json.dumps({"hooks": {}}))
-    assert audit.assistant_tests_hook(tmp_path, p)[1] == "No Stop hook runs the tests."
+    assert audit.assistant_tests_hook(tmp_path, p)[1] == ["Stop hook that runs the tests: no"]
 
 
 def test_assistant_rules_file(tmp_path):
@@ -135,16 +144,22 @@ def test_assistant_rules_file(tmp_path):
     assert audit.assistant_rules_file(tmp_path, p)[0] == "pass"
 
 
-def test_ruleset_file_states_what_is_and_is_not_declared(tmp_path):
+def test_ruleset_file_lists_what_it_declares(tmp_path):
     p = {"path": "ruleset.json", "check": "ci"}
     ruleset = {
         "rules": [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}],
         "bypass_actors": [{"actor_id": 1}],
     }
     write(tmp_path, p["path"], json.dumps(ruleset))
-    result, reason, _ = audit.ruleset_file(tmp_path, p)
-    assert result == "review"
-    assert "Not declared: 0 approving review, code-owner review, no force push, required check ci, no bypass." in reason
+    result, values, _ = audit.ruleset_file(tmp_path, p)
+    assert result == "measured"
+    assert values == [
+        "Approving reviews required: 0",
+        "Code-owner review required: no",
+        "Force push blocked: no",
+        "Required check ci: no",
+        "Bypass actors: some or not declared",
+    ]
 
 
 CALLER = "on:\n  pull_request:\njobs:\n  checks:\n    uses: ./.github/workflows/node-ci.yml\n  ci:\n    if: always()\n    needs: [checks]\n    runs-on: ubuntu-latest\n"
@@ -173,16 +188,15 @@ def test_ci_workflow_needs_an_aggregate_job_and_pull_request_trigger(tmp_path):
 def test_ci_parity_lists_scripts_missing_from_package(tmp_path):
     write(tmp_path, "package.json", json.dumps({"scripts": {"test": "x"}}))
     write(tmp_path, ".github/workflows/ci.yml", "      - run: npm ci\n      - run: npm run build\n      - run: npm test\n")
-    _, reason, _ = audit.ci_parity(tmp_path, {"workflows": ".github/workflows/*.yml", "package": "package.json"})
-    assert "Scripts run by CI: build, test." in reason
-    assert "Not in package.json: build." in reason
+    _, values, _ = audit.ci_parity(tmp_path, {"workflows": ".github/workflows/*.yml", "package": "package.json"})
+    assert values == ["Scripts run by CI: build, test", "Not in package.json: build"]
 
 
 def test_tests_present(tmp_path):
     write(tmp_path, "tests/a.test.ts", "")
     write(tmp_path, "tests/adversarial.json", json.dumps([1, 2, 3]))
-    _, reason, _ = audit.tests_present(tmp_path, {"test_glob": "tests/*.test.ts", "negative_cases": "tests/adversarial.json"})
-    assert reason == "1 test files. 3 negative cases in tests/adversarial.json."
+    _, values, _ = audit.tests_present(tmp_path, {"test_glob": "tests/*.test.ts", "negative_cases": "tests/adversarial.json"})
+    assert values == ["Test files: 1", "Negative cases: 3"]
 
 
 def test_criteria_test_ids(tmp_path):
@@ -190,14 +204,14 @@ def test_criteria_test_ids(tmp_path):
         "| ID | Criterion | Test ID |", "| --- | --- | --- |",
         "| AC-1 | One | T-1 |", "| AC-2 | Two |  |", "| R-1 | Case | R-T1 |", "| X-1 | Not counted | T |",
     ]))
-    _, reason, _ = audit.criteria_test_ids(tmp_path, {"glob": "docs/features/*.md"})
-    assert reason == "2 of 3 criteria and refusal cases name a test ID."
+    _, values, _ = audit.criteria_test_ids(tmp_path, {"glob": "docs/features/*.md"})
+    assert values == ["Criteria and refusal cases: 3", "Naming a test ID: 2"]
 
 
 def test_pr_template(tmp_path):
     p = {"path": ".github/pull_request_template.md", "min_items": 3}
     write(tmp_path, p["path"], "- [ ] a\n- [ ] b\n")
-    assert audit.pr_template(tmp_path, p)[1] == "The template has 2 checklist items (fewer than 3)."
+    assert audit.pr_template(tmp_path, p)[1] == ["Checklist items: 2 (expected at least 3)"]
 
 
 RELEASE = "on:\n  workflow_dispatch:\n    inputs:\n      version:\n        required: true\njobs:\n  record:\n    needs: [test]\n    steps:\n      - run: echo > release-record.json\n"
@@ -218,6 +232,15 @@ def test_demo_checks_match_practice_pages():
     points = audit.read_control_points(REPO)
     checks = json.loads((REPO / "pdlc/tooling/audit/checks.json").read_text(encoding="utf-8"))["checks"]
     assert audit.validate(points, checks) == []
+
+
+def test_demo_indicator_checks_give_values_and_the_others_a_reason():
+    report = audit.run(REPO, "2026-01-01")
+    for check in report["checks"]:
+        if check["result"] == "measured":
+            assert check["evidence_class"] == "Indicator" and check["values"]
+        else:
+            assert check["result"] in ("pass", "fail", "n/a") and check["reason"]
 
 
 def test_demo_audit_has_no_failure_and_a_result_per_control_point():

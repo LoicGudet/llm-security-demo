@@ -49,7 +49,7 @@ disable them, and none should be added.
 
 - `pdlc/docs/` — practice pages, one per topic, with control points. An ID is the topic and a number: 01–19 MUST, 20–49 SHOULD, 50–99 COULD. IDs are never reused. A page states what a team must be able to show, not how to do it.
 - `pdlc/tooling/` — the tools that cover the pages, and their index (`README.md`). `github/` holds the branch ruleset, which is applied in the GitHub settings, not from the file.
-- `pdlc/tooling/audit/` — `checks.json` and `audit.py`. Each check names its control points, its source and its evidence class. Only repository files are connected: checks on GitHub and Jira return `no access`.
+- `pdlc/tooling/audit/` — `checks.json` and `audit.py`. Each check names its control points, its source and its evidence class. Only repository files are connected: checks on GitHub and Jira are `n/a`. Verified and Attested checks give pass, fail or n/a; Indicator checks give the values measured, or n/a.
 - `pdlc/tooling/report/` — `build_report.py` turns the results into an HTML page. `sample/` holds the report of this repository.
 - Tooling is Python 3.12, standard library only, with pytest tests in `pdlc/tooling/tests/`.
 - A test fails if a check names a control point that no page has, or a control point has no check. Add the control point and its check together.
