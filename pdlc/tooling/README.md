@@ -107,7 +107,8 @@ Started by hand with a version. It runs the type check, the invariant script, th
 ## Audit and report
 
 ```bash
-python3 pdlc/tooling/audit/audit.py --out results.json
+python3 pdlc/tooling/audit/audit.py --out results.json                        # repository files only
+GITHUB_TOKEN=$(gh auth token) python3 pdlc/tooling/audit/audit.py --out results.json   # with GitHub
 python3 pdlc/tooling/report/build_report.py results.json report.html
 uv run --with pytest python -m pytest pdlc/tooling/tests
 ```
@@ -124,8 +125,9 @@ Python 3.12 and the standard library only. The `audit` workflow runs the same st
 
 ## Limits of the demo
 
-- Only repository files are connected. The checks on GitHub (effective rules, approvals) and on Jira return `n/a`. A connected audit would read them through their APIs.
-- The ruleset file documents the setting. The Indicator `k-ruleset-file` reads the file, and the Verified `k-merge-gate` needs GitHub.
+- Two sources are connected. Repository files always. GitHub when `GITHUB_TOKEN` is set (and `GITHUB_REPOSITORY`, or a GitHub remote named `origin`): the audit makes read-only `GET` requests for the effective rules of the default branch and for the reviews of the pull requests that changed `docs/adr/`. The `audit` workflow passes the workflow token, with `contents: read` and `pull-requests: read`. If GitHub refuses a read, the check is `n/a` and the reason says so. Classic branch protection needs an administrator token and is not read: the audit reads rulesets.
+- Jira is not connected: there is none for this repository. Its checks are `n/a`, and the fix says to connect Jira, read-only.
+- The ruleset file documents the setting; it is not the setting. The Indicator `k-ruleset-file` lists what the file declares, and the Verified `k-merge-gate` reads what GitHub applies. While the ruleset is not applied in the repository settings, `k-merge-gate` fails, and so do the control points it covers. The Indicator still runs and shows what the file declares.
 - The sample report is generated from the working tree on top of the commit it names.
 
 ## Adding a practice or a check

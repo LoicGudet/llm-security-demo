@@ -2,9 +2,9 @@
   "run": {
     "date": "2026-12-07",
     "subject": "llm-security-demo",
-    "commit": "5e7ba09",
+    "commit": "53ba3ec",
     "sources": {
-      "github-api": "not connected",
+      "github-api": "connected",
       "jira": "not connected",
       "repo-files": "connected"
     }
@@ -33,7 +33,7 @@
       "source": "github-api",
       "evidence_class": "Verified",
       "result": "n/a",
-      "reason": "The source github-api is not connected in this demo.",
+      "reason": "No commit on main has changed docs/adr/ yet, so there is no review to read.",
       "evidence": []
     },
     {
@@ -134,7 +134,7 @@
       "source": "jira",
       "evidence_class": "Verified",
       "result": "n/a",
-      "reason": "The source jira is not connected in this demo.",
+      "reason": "The source jira is not connected.",
       "evidence": []
     },
     {
@@ -147,8 +147,8 @@
       ],
       "source": "github-api",
       "evidence_class": "Verified",
-      "result": "n/a",
-      "reason": "The source github-api is not connected in this demo.",
+      "result": "fail",
+      "reason": "No ruleset applies to main: no pull request, approving review, code-owner review or required check ci is enforced.",
       "evidence": []
     },
     {
@@ -279,7 +279,7 @@
       "source": "jira",
       "evidence_class": "Verified",
       "result": "n/a",
-      "reason": "The source jira is not connected in this demo.",
+      "reason": "The source jira is not connected.",
       "evidence": []
     }
   ],
@@ -312,7 +312,7 @@
       "phase": "design",
       "page": "pdlc/docs/design/ai-conduct.md",
       "text": "Every AI-generated change is read as a diff, run through the team's tests and revised until it meets the standard of hand-written code. It merges only with one approval from someone other than the author.",
-      "result": "n/a",
+      "result": "fail",
       "checks": [
         "k-assistant-tests-hook",
         "k-merge-gate"
@@ -390,7 +390,7 @@
       "phase": "build",
       "page": "pdlc/docs/build/code-review.md",
       "text": "Every merge to a protected branch goes through a pull request with at least one approving review from someone other than the author. Required automated checks pass before it can merge, and direct commits to the branch are blocked.",
-      "result": "n/a",
+      "result": "fail",
       "checks": [
         "k-merge-gate",
         "k-ruleset-file"
@@ -413,7 +413,7 @@
       "phase": "build",
       "page": "pdlc/docs/build/testing.md",
       "text": "For each story, the new and changed automated tests are reviewed in its pull request, and all automated tests pass before it merges.",
-      "result": "n/a",
+      "result": "fail",
       "checks": [
         "k-merge-gate",
         "k-ci-workflow"
@@ -458,7 +458,7 @@
       "phase": "deploy",
       "page": "pdlc/docs/deploy/cicd.md",
       "text": "Application builds run in an automated, repeatable pipeline, and its required checks block the merge when they fail.",
-      "result": "n/a",
+      "result": "fail",
       "checks": [
         "k-merge-gate",
         "k-ruleset-file",

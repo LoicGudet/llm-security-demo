@@ -17,9 +17,10 @@
       "source": "github-api",
       "evidence_class": "Verified",
       "condition": "Each pull request that changes docs/adr/ has an approving review from someone other than its author.",
-      "how": "Would list the pull requests that changed docs/adr/ through the GitHub API, and compare each approving reviewer with the pull request author. It needs GitHub to be connected.",
-      "run": null,
-      "fix": "Connect GitHub, read-only, to the audit."
+      "how": "Lists the commits on the default branch that changed docs/adr/, finds the pull request of each, and reads its reviews. A commit with no pull request, or a pull request with no approval from someone other than its author, fails. With no such commit yet, the result is n/a. It reads the GitHub API and needs a read-only token.",
+      "run": "adr_review",
+      "params": { "dir": "docs/adr" },
+      "fix": "Merge changes to docs/adr/ through a pull request that someone other than the author approves. If the audit has no GitHub access, give it a read-only token (GITHUB_TOKEN)."
     },
     {
       "id": "k-adr-location",
@@ -103,9 +104,10 @@
       "source": "github-api",
       "evidence_class": "Verified",
       "condition": "The effective rules of the default branch, read from GitHub, require a pull request, one approval from someone other than the author, code-owner review and the required check ci.",
-      "how": "Would read the effective rules of the default branch from the GitHub API and compare them with the condition. It shows the rules, not the content of each review. It needs GitHub to be connected.",
-      "run": null,
-      "fix": "Connect GitHub, read-only, to the audit. Apply the ruleset in pdlc/tooling/github/."
+      "how": "Reads the effective rules of the default branch from the GitHub API (rules/branches) and checks for a pull request with one approving review and code-owner review, and the required check ci. It shows the rules, not the content of each review. It needs a read-only token.",
+      "run": "merge_gate",
+      "params": { "check": "ci" },
+      "fix": "Apply the ruleset in pdlc/tooling/github/ in the repository settings. If the audit has no GitHub access, give it a read-only token (GITHUB_TOKEN)."
     },
     {
       "id": "k-ruleset-file",

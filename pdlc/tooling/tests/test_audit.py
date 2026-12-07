@@ -252,5 +252,104 @@ def test_demo_audit_has_no_failure_and_a_result_per_control_point():
 
 def test_main_writes_results_and_exits_zero(tmp_path):
     out = tmp_path / "results.json"
-    assert audit.main(["--root", str(REPO), "--out", str(out), "--date", "2026-01-01"]) == 0
+    assert audit.main(["--root", str(REPO), "--out", str(out), "--date", "2026-01-01"], env={}) == 0
     assert json.loads(out.read_text(encoding="utf-8"))["run"]["date"] == "2026-01-01"
+
+
+# --- GitHub source ----------------------------------------------------------
+
+class FakeApi:
+    """Answers GET paths from a dict. A missing path is a 404."""
+    repo = "owner/name"
+
+    def __init__(self, answers: dict):
+        self.answers = answers
+
+    def default_branch(self) -> str:
+        return "main"
+
+    def get(self, path: str):
+        if path not in self.answers:
+            raise audit.ApiError(404)
+        return self.answers[path]
+
+
+RULES_PATH = "/repos/owner/name/rules/branches/main"
+GOOD_RULES = [
+    {"type": "pull_request", "parameters": {"required_approving_review_count": 1, "require_code_owner_review": True}},
+    {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "ci"}]}},
+]
+
+
+def test_merge_gate_fails_when_no_ruleset_applies():
+    result, reason, _ = audit.merge_gate(FakeApi({RULES_PATH: []}), {"check": "ci"})
+    assert result == "fail"
+    assert reason.startswith("No ruleset applies to main")
+
+
+def test_merge_gate_passes_with_the_expected_rules():
+    assert audit.merge_gate(FakeApi({RULES_PATH: GOOD_RULES}), {"check": "ci"})[0] == "pass"
+
+
+def test_merge_gate_names_what_is_missing():
+    rules = [{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]
+    result, reason, _ = audit.merge_gate(FakeApi({RULES_PATH: rules}), {"check": "ci"})
+    assert result == "fail"
+    assert "no approving review is required" in reason
+    assert "no code-owner review is required" in reason
+    assert "the check ci is not required" in reason
+
+
+COMMITS = "/repos/owner/name/commits?sha=main&path=docs/adr&per_page=30"
+
+
+def test_adr_review_is_na_without_an_adr_change_on_the_branch():
+    result, reason, _ = audit.adr_review(FakeApi({COMMITS: []}), {"dir": "docs/adr"})
+    assert result == "n/a" and "No commit on main" in reason
+
+
+def adr_api(reviews: list, pulls: list | None = None) -> FakeApi:
+    pulls = [{"number": 7, "user": {"login": "alice"}}] if pulls is None else pulls
+    return FakeApi({
+        COMMITS: [{"sha": "abcdef123456"}],
+        "/repos/owner/name/commits/abcdef123456/pulls": pulls,
+        "/repos/owner/name/pulls/7/reviews?per_page=100": reviews,
+    })
+
+
+def test_adr_review_needs_an_approval_from_someone_else():
+    own = [{"state": "APPROVED", "user": {"login": "alice"}}]
+    result, reason, _ = audit.adr_review(adr_api(own), {"dir": "docs/adr"})
+    assert result == "fail" and "#7 has no approving review from someone other than alice" in reason
+    other = [{"state": "APPROVED", "user": {"login": "bob"}}]
+    assert audit.adr_review(adr_api(other), {"dir": "docs/adr"})[0] == "pass"
+
+
+def test_adr_review_fails_for_a_commit_without_a_pull_request():
+    result, reason, _ = audit.adr_review(adr_api([], pulls=[]), {"dir": "docs/adr"})
+    assert result == "fail" and "abcdef1 reached main without a pull request" in reason
+
+
+def test_github_check_without_a_token_is_na_and_a_refused_read_is_na(tmp_path):
+    check = {"id": "k-g", "control_points": ["a-01"], "source": "github-api", "evidence_class": "Verified", "run": "merge_gate", "params": {"check": "ci"}}
+    result = audit.run_check(tmp_path, check)
+    assert result["result"] == "n/a" and "not connected" in result["reason"]
+    refused = audit.run_check(tmp_path, check, FakeApi({}))
+    assert refused["result"] == "n/a" and "HTTP 404" in refused["reason"]
+
+
+def test_indicators_still_run_when_a_verified_github_check_fails(tmp_path):
+    write(tmp_path, "pdlc/tooling/github/ruleset-production-merge-gate.json", json.dumps({"rules": [], "bypass_actors": []}))
+    verified = {"id": "k-g", "control_points": ["a-01"], "source": "github-api", "evidence_class": "Verified", "run": "merge_gate", "params": {"check": "ci"}}
+    indicator = {"id": "k-r", "control_points": ["a-01"], "source": "repo-files", "evidence_class": "Indicator", "run": "ruleset_file",
+                 "params": {"path": "pdlc/tooling/github/ruleset-production-merge-gate.json", "check": "ci"}}
+    results = [audit.run_check(tmp_path, c, FakeApi({RULES_PATH: []})) for c in (verified, indicator)]
+    assert [r["result"] for r in results] == ["fail", "measured"]
+    assert audit.roll_up(results) == "fail"
+
+
+def test_api_from_env_needs_a_token_and_a_repository(tmp_path):
+    assert audit.api_from_env(tmp_path, {}) is None
+    assert audit.api_from_env(tmp_path, {"GITHUB_TOKEN": "t"}) is None  # no repository and no remote
+    api = audit.api_from_env(tmp_path, {"GITHUB_TOKEN": "t", "GITHUB_REPOSITORY": "o/r"})
+    assert api.repo == "o/r"

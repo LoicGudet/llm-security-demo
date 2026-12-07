@@ -3,15 +3,17 @@
 Reads the control points from the practice pages in pdlc/docs, runs the checks of
 checks.json, and writes one result per check and per control point.
 
-A check reads one source. Only `repo-files` is connected in this demo. A check on a
-source that is not connected returns `n/a`: a gap in the audit, not a finding about the
-team.
+A check reads one source. `repo-files` is always connected. `github-api` is connected when
+the environment has GITHUB_TOKEN (and GITHUB_REPOSITORY, or a GitHub remote named origin):
+the audit then makes read-only requests. A check on a source that is not connected, or that
+GitHub refuses, returns `n/a`: a gap in the audit, not a finding about the team.
 
 Results: Verified and Attested checks give `pass`, `fail` or `n/a`. Indicator checks give the
 list of values measured (`measured`) or `n/a`.
 
 Usage, from the root of the repository:
     python3 pdlc/tooling/audit/audit.py [--out results.json] [--date YYYY-MM-DD]
+    GITHUB_TOKEN=$(gh auth token) python3 pdlc/tooling/audit/audit.py   # with GitHub connected
 
 Exit code: 0 when no control point fails, 1 when one fails, 2 when the checks and the
 practice pages do not match.
@@ -22,16 +24,18 @@ import argparse
 import datetime
 import glob
 import json
+import os
 import re
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 PHASES = ["plan", "design", "build", "deploy"]
 LEVELS = ["MUST", "SHOULD", "COULD"]
-CONNECTED = {"repo-files"}
 VERIFIED_CLASSES = {"Verified", "Attested"}
 CONTROL_POINT = re.compile(r"^- \[[ x]\] \*\*([a-z0-9-]+) \((MUST|SHOULD|COULD)\)\*\* — (.*)$")
 
@@ -294,6 +298,118 @@ RUNNERS = {
 }
 
 
+# --- GitHub: read-only requests ---------------------------------------------
+
+class ApiError(Exception):
+    """GitHub refused the read or could not answer. `status` is 0 when there was no answer."""
+
+    def __init__(self, status: int):
+        super().__init__(f"HTTP {status}" if status else "no answer")
+        self.status = status
+
+
+class GitHubApi:
+    """Read-only client. Only GET requests are made."""
+
+    def __init__(self, token: str, repo: str, base: str = "https://api.github.com"):
+        self.token, self.repo, self.base = token, repo, base
+        self._default_branch: str | None = None
+
+    def get(self, path: str):
+        request = urllib.request.Request(
+            self.base + path,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "compliance-audit",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as err:
+            raise ApiError(err.code) from err
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as err:
+            raise ApiError(0) from err
+
+    def default_branch(self) -> str:
+        if self._default_branch is None:
+            self._default_branch = self.get(f"/repos/{self.repo}")["default_branch"]
+        return self._default_branch
+
+
+def repo_from_remote(root: Path) -> str | None:
+    try:
+        out = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?$", out.stdout.strip())
+    return m.group(1) if m else None
+
+
+def api_from_env(root: Path, env: dict) -> GitHubApi | None:
+    token = env.get("GITHUB_TOKEN")
+    repo = env.get("GITHUB_REPOSITORY") or repo_from_remote(root)
+    return GitHubApi(token, repo) if token and repo else None
+
+
+def merge_gate(api, p: dict):
+    branch = api.default_branch()
+    rules = api.get(f"/repos/{api.repo}/rules/branches/{branch}")
+    if not rules:
+        return "fail", (
+            f"No ruleset applies to {branch}: no pull request, approving review, code-owner review "
+            f"or required check {p['check']} is enforced."
+        ), []
+    pulls = [r.get("parameters") or {} for r in rules if r.get("type") == "pull_request"]
+    contexts = {
+        c.get("context")
+        for r in rules if r.get("type") == "required_status_checks"
+        for c in (r.get("parameters") or {}).get("required_status_checks", [])
+    }
+    problems = []
+    if not pulls:
+        problems.append("no pull request is required")
+    else:
+        if max(x.get("required_approving_review_count", 0) for x in pulls) < 1:
+            problems.append("no approving review is required")
+        if not any(x.get("require_code_owner_review") for x in pulls):
+            problems.append("no code-owner review is required")
+    if p["check"] not in contexts:
+        problems.append(f"the check {p['check']} is not required")
+    if problems:
+        return "fail", f"On {branch}: " + ", and ".join(problems) + ".", []
+    return "pass", f"On {branch}: a pull request with an approving review and code-owner review, and the required check {p['check']}.", []
+
+
+def adr_review(api, p: dict):
+    branch = api.default_branch()
+    commits = api.get(f"/repos/{api.repo}/commits?sha={branch}&path={p['dir']}&per_page=30")
+    if not commits:
+        return "n/a", f"No commit on {branch} has changed {p['dir']}/ yet, so there is no review to read.", []
+    problems, reviewed = [], set()
+    for commit_ in commits:
+        pulls = api.get(f"/repos/{api.repo}/commits/{commit_['sha']}/pulls")
+        if not pulls:
+            problems.append(f"{commit_['sha'][:7]} reached {branch} without a pull request")
+        for pull in pulls:
+            if pull["number"] in reviewed:
+                continue
+            reviewed.add(pull["number"])
+            author = pull["user"]["login"]
+            reviews = api.get(f"/repos/{api.repo}/pulls/{pull['number']}/reviews?per_page=100")
+            if not any(r.get("state") == "APPROVED" and r["user"]["login"] != author for r in reviews):
+                problems.append(f"#{pull['number']} has no approving review from someone other than {author}")
+    if problems:
+        return "fail", "; ".join(problems) + ".", []
+    return "pass", f"{len(reviewed)} pull request(s) that changed {p['dir']}/ have an approving review from someone other than the author.", []
+
+
+GITHUB_RUNNERS = {fn.__name__: fn for fn in (merge_gate, adr_review)}
+IMPLEMENTED = {"repo-files": RUNNERS, "github-api": GITHUB_RUNNERS}
+
+
 # --- control points, checks and roll-up -------------------------------------
 
 def read_control_points(root: Path) -> list[dict]:
@@ -324,23 +440,32 @@ def validate(points: list[dict], checks: list[dict]) -> list[str]:
             covered.add(cp)
             if cp not in known:
                 errors.append(f"{c['id']} covers unknown control point {cp}")
-        if c["source"] in CONNECTED and c.get("run") not in RUNNERS:
-            errors.append(f"{c['id']} has no runner for the connected source {c['source']}")
+        if c["source"] in IMPLEMENTED and c.get("run") not in IMPLEMENTED[c["source"]]:
+            errors.append(f"{c['id']} has no runner for the source {c['source']}")
     errors += [f"control point {cp} has no check" for cp in sorted(known - covered)]
     return errors
 
 
-def run_check(root: Path, check: dict) -> dict:
+def run_check(root: Path, check: dict, api=None) -> dict:
     result = {
         "check_id": check["id"],
         "control_points": check["control_points"],
         "source": check["source"],
         "evidence_class": check["evidence_class"],
     }
-    if check["source"] not in CONNECTED:
-        result.update(result="n/a", reason=f"The source {check['source']} is not connected in this demo.", evidence=[])
+    source = check["source"]
+    if source == "repo-files":
+        call = lambda: RUNNERS[check["run"]](root, check.get("params", {}))
+    elif source == "github-api" and api is not None:
+        call = lambda: GITHUB_RUNNERS[check["run"]](api, check.get("params", {}))
+    else:
+        result.update(result="n/a", reason=f"The source {source} is not connected.", evidence=[])
         return result
-    outcome, detail, evidence = RUNNERS[check["run"]](root, check.get("params", {}))
+    try:
+        outcome, detail, evidence = call()
+    except ApiError as err:
+        result.update(result="n/a", reason=f"GitHub did not answer the read ({err}). The token may lack the read permission.", evidence=[])
+        return result
     if outcome == "measured":
         result.update(result=outcome, values=detail, evidence=evidence)
     else:
@@ -360,13 +485,13 @@ def roll_up(results: list[dict]) -> str:
     return "measured" if any(r["result"] == "measured" for r in results) else "n/a"
 
 
-def run(root: Path, date: str | None = None) -> dict:
+def run(root: Path, date: str | None = None, api=None) -> dict:
     points = read_control_points(root)
     checks = json.loads((HERE / "checks.json").read_text(encoding="utf-8"))["checks"]
     errors = validate(points, checks)
     if errors:
         raise ValueError("; ".join(errors))
-    results = [run_check(root, c) for c in checks]
+    results = [run_check(root, c, api) for c in checks]
     by_id = {r["check_id"]: r for r in results}
     rolled = []
     for p in points:
@@ -377,11 +502,15 @@ def run(root: Path, date: str | None = None) -> dict:
             "date": date or datetime.date.today().isoformat(),
             "subject": root.name,
             "commit": commit(root),
-            "sources": {s: ("connected" if s in CONNECTED else "not connected") for s in sorted({c["source"] for c in checks})},
+            "sources": {s: ("connected" if connected(s, api) else "not connected") for s in sorted({c["source"] for c in checks})},
         },
         "checks": results,
         "control_points": rolled,
     }
+
+
+def connected(source: str, api) -> bool:
+    return source == "repo-files" or (source == "github-api" and api is not None)
 
 
 def commit(root: Path) -> str:
@@ -392,14 +521,15 @@ def commit(root: Path) -> str:
         return "unknown"
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, env: dict | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--out", type=Path, default=Path("results.json"))
     parser.add_argument("--date")
     args = parser.parse_args(argv)
     try:
-        report = run(args.root.resolve(), args.date)
+        root = args.root.resolve()
+        report = run(root, args.date, api_from_env(root, os.environ if env is None else env))
     except ValueError as err:
         print(f"Checks and practice pages do not match: {err}", file=sys.stderr)
         return 2
