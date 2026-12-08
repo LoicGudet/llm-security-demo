@@ -42,6 +42,7 @@ disable them, and none should be added.
 - `docs/adr/` — architecture decision records (ADR-0001 authorization in tools, ADR-0002 guards always on, ADR-0003 train booking)
 - `docs/security/threat-model.md` — assets, threats, high-risk paths, residual risks
 - `docs/features/` — stories with acceptance criteria and refusal cases
+- `docs/slides/index.html` — the slides that tell the story of the train booking, one commit per step. A single file with no build: open it in a browser, press `n` for the notes. Its "Source" links point to files and commits of this branch; test them after a change.
 
 **A change under `src/lib/security/` or `src/lib/server/tools/` needs an ADR or an ADR update.** A change to a guard or a tool also updates the threat model.
 
